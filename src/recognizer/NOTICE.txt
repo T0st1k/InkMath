@@ -1,0 +1,17 @@
+InkMath 0.3 — local handwriting recognition
+
+ink2latex R3 by Kazi Abu Rousan, 2026
+https://github.com/aburousan/ink2latex/releases/tag/v1.0
+Original encoder.onnx, decoder.onnx and vocab.json from r3-onnx.zip, unmodified.
+Archive SHA256 341e1d6c4681cd1a156a0ce32eaa3f136374a551bc1bc548b61329859e57bfa6
+The model weights are CC BY-NC-SA 4.0, for noncommercial use only.
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Training data include MathWriting by Google Research / Google LLC, Gervais et al.,
+“MathWriting: A Dataset For Handwritten Mathematical Expression Recognition” (2024),
+https://arxiv.org/abs/2404.10690, additional handwriting by Kazi Abu Rousan, and
+generated samples using HWRT by Martin Thoma (ODbL 1.0), Hershey and EMS fonts.
+See WEIGHTS_LICENSE.md and DATA.md for notices and provenance.
+features.mjs is adapted from demo/features.js (Kazi Abu Rousan, MIT, LICENSE-MIT),
+with guards for degenerate and unusually large input.
+ONNX Runtime Web 1.31.1 (Microsoft, MIT) distributes the local WASM runtime.
+See ORT-LICENSE.txt and ORT-ThirdPartyNotices.txt.

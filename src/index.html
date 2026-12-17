@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'">
+<title>InkMath 0.3</title><link rel="stylesheet" href="assets/katex.min.css"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+<div class="brand"><svg width="36" height="32" viewBox="0 0 38 32" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"><path d="M2 23Q12 10 14 9C19 5 17 13 14 19C9 29 5 25 9 20L24 5C29 0 28 7 24 14L18 24Q16 29 22 24L30 16Q34 13 32 19L30 23Q29 26 36 21"/></svg>InkMath</div>
+<em></em><button id="notes"><span id="name">Примеры</span><i data-i="chevron-down"></i></button><button id="new" data-i="plus" title="Новая доска · Ctrl+N"></button>
+<div class="spacer"></div><button id="mode"></button><em></em>
+<button id="export" data-i="download" title="Экспорт доски"></button><button id="config" data-i="settings" title="Настройки"></button>
+</header>
+<main><section id="paper">
+<canvas id="canvas"></canvas>
+<div id="tools" class="bar">
+<button data-tool="pen" data-i="pen-line" title="Кисть · B"></button><button data-tool="eraser" data-i="eraser" title="Ластик · E или правая кнопка мыши"></button><button data-tool="select" data-i="lasso-select" title="Выделить · S"></button><button data-tool="hand" data-i="hand" title="Переместить доску · Пробел"></button>
+<em></em><button id="color" title="Цвет чернил" data-i="palette"></button><div id="recent" aria-label="Недавние цвета"></div><button id="size" title="Толщина линии"><span></span></button>
+<em></em><button id="type" data-i="keyboard" title="Ввести формулу · T"></button><em></em>
+<button id="undo" data-i="undo-2" title="Отменить · Ctrl+Z"></button><button id="redo" data-i="redo-2" title="Повторить · Ctrl+Y"></button>
+</div>
+<div class="bar" id="action" hidden><button id="steps" data-i="list-ordered">По шагам</button><button id="ai" data-i="scan-line">Разобрать с ИИ</button><em></em><button id="retry" data-i="rotate-ccw" title="Распознать заново на этом ПК"></button><button id="edit" title="Проверить и исправить формулу" data-i="pencil"></button><button id="delete" data-i="trash-2" title="Удалить выделение"></button></div>
+<div id="foot">
+<div class="bar"><button id="out" data-i="minus" title="Уменьшить"></button><button id="zoom" title="Сбросить масштаб">100%</button><button id="in" data-i="plus" title="Увеличить"></button><em></em><button id="fit" data-i="maximize" title="Показать всю доску"></button></div>
+<div id="hint"></div><button id="solveNow" class="primary" data-i="equal" title="Решить выделение или последнюю строку · Enter" hidden>Решить</button><div class="bar"><button id="grid" data-i="grid-2x2" title="Сетка"></button><button id="help" data-i="circle-help" title="Как пользоваться"></button></div>
+</div>
+<div id="toast" hidden></div></section>
+<aside id="panel" hidden><div class="row"><h2 id="panelTitle">Решение</h2><button data-i="x" id="close" title="Закрыть"></button></div>
+<div id="detail"></div><div id="panelButtons"></div></aside></main>
+<input type="color" id="customColor" hidden><div id="pop" hidden></div>
+<dialog id="dialog"><div class="row"><h2 id="heading"></h2><button id="cancel" data-i="x" title="Закрыть"></button></div><div id="inside"></div></dialog>
+<script src="assets/icons.js"></script><script src="assets/katex.min.js"></script><script src="math.js"></script><script src="ink.js"></script><script src="lines.js"></script><script src="board.js"></script>
+</body></html>

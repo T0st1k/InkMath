@@ -1,0 +1,30 @@
+<div align="center">
+  <h1>InkMath</h1>
+  <p><strong>Write an equation. See the roots underneath.</strong><br>
+  A desktop math board with offline handwriting recognition and step-by-step solutions.</p>
+  <p><a href="README.md">Русский</a>　·　<a href="BUILD.md">Build</a>　·　<a href="https://github.com/T0st1k/InkMath/issues">Issues</a></p>
+  <img src="docs/board.png" width="100%" alt="InkMath showing a logarithm, fractions and a quadratic equation with a worked solution">
+  <p><sub>Version 0.3　 /　Russian interface　 /　Noncommercial use</sub></p>
+</div>
+
+## Download
+
+[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.3.0/InkMath-0.3-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.3.0/InkMath-0.3-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.3.0/SHA256SUMS.txt)
+
+Extract the entire archive and open InkMath. These are test builds. The Windows executable is unsigned and the Mac app is not notarized by Apple.
+
+## Try it
+
+1. Press **+** and write `log₂ 8 =` with the mouse. The board adds **3** after a short pause.
+2. Write `x² − 5x + 6 = 0`. The two roots appear below the equation.
+3. Press **S**, circle the equation and choose **По шагам** to see how to get both roots.
+
+Click an answer to correct a misread symbol. In **Настройки → Ответ на доске**, set the delay or switch to manual mode and press **Enter** to solve. Press **B** for the pen, **E** for the eraser or **T** to type a formula. Hold Space and drag to pan. Boards are saved locally and export to PNG or PDF.
+
+The solver handles arithmetic, powers, logs, trigonometry and linear or quadratic equations in one variable over the reals. Angles default to radians. Check the transcription before relying on an answer.
+
+## Privacy and optional AI
+
+Recognition and built-in solutions run offline. For additional explanations, use a local [Ollama](https://ollama.com/download) model or connect your own DeepSeek Flash key. Cloud mode sends the selected image or text only after confirmation and may incur charges. Never include API keys, personal notes or profile files in an issue.
+
+[Build instructions](BUILD.md) · [Credits and model terms](NOTICE.md)
