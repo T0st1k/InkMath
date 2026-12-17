@@ -10,7 +10,7 @@ if(existsSync(target))throw Error('Move the existing dist/InkMath directory firs
 const input=await downloadArtifact({version:'45.8.1',artifactName:'electron',platform:'win32',arch:'x64'})
 mkdirSync(target,{recursive:true})
 if(process.platform==='win32'){
- execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Expand-Archive -LiteralPath $env:INK_ZIP -DestinationPath $env:INK_DIR'],{env:{...process.env,INK_ZIP:input,INK_DIR:target}})
+ execFileSync('tar.exe',['-xf',input,'-C',target])
 }else execFileSync('unzip',['-q',input,'-d',target])
 renameSync(join(target,'electron.exe'),join(target,'InkMath.exe'))
 renameSync(join(target,'resources/default_app.asar'),resolve('dist/default_app.asar'))

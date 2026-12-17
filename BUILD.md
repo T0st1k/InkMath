@@ -9,7 +9,7 @@ npm test
 npm run build
 ```
 
-The asset step downloads the original ink2latex R3 archive over HTTPS, verifies its SHA-256 and copies the runtime and fonts from the pinned dependencies. Building requires curl and either unzip or Windows PowerShell. Once packaged, recognition works offline.
+The asset step downloads the original ink2latex R3 archive over HTTPS, verifies its SHA-256 and copies the runtime and fonts from the pinned dependencies. Building requires curl and either unzip (macOS/Linux) or the built-in tar.exe (Windows 10 version 1803 or later). Once packaged, recognition works offline.
 
 The build script creates an unsigned Windows x64 folder in `dist/InkMath`. Move the existing output before rebuilding. To run locally with Electron 45.8.1 on macOS, use `npx --yes electron@45.8.1 ./src` after the asset step.
 

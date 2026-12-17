@@ -16,6 +16,6 @@ for(const f of ['ort-wasm-simd-threaded.wasm','ort.wasm.bundle.min.mjs'])
 const zip='.cache/r3.zip'
 if(!existsSync(zip))run('curl',['-fLsS','--proto','=https','--retry','2','-o',zip,'https://github.com/aburousan/ink2latex/releases/download/v1.0/r3-onnx.zip'])
 if(createHash('sha256').update(readFileSync(zip)).digest('hex')!=='341e1d6c4681cd1a156a0ce32eaa3f136374a551bc1bc548b61329859e57bfa6')throw Error('R3 archive checksum mismatch')
-if(process.platform==='win32')run('powershell.exe',['-NoProfile','-NonInteractive','-Command','Expand-Archive -LiteralPath .cache/r3.zip -DestinationPath .cache -Force'])
+if(process.platform==='win32')run('tar.exe',['-xf',zip,'-C','.cache'])
 else run('unzip',['-oq',zip,'-d','.cache'])
 for(const f of ['encoder.onnx','decoder.onnx','vocab.json'])copy('.cache/r3-onnx/'+f,dest+f)
