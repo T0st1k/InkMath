@@ -29,7 +29,12 @@ else{
    if(s===null){if(fs.existsSync(keyfile))fs.unlinkSync(keyfile);return false}
    if(!safeStorage.isEncryptionAvailable())throw Error('Хранилище ключей недоступно')
    if(typeof s!=='string'||!/^[!-~]{8,500}$/.test(s))throw Error('Проверьте ключ')
-   fs.writeFileSync(keyfile,safeStorage.encryptString(s),{mode:0o600});return true
+   const temp=keyfile+'.tmp'
+   try{
+     fs.writeFileSync(temp,safeStorage.encryptString(s),{mode:0o600})
+     fs.renameSync(temp,keyfile)
+   }finally{if(fs.existsSync(temp))fs.unlinkSync(temp)}
+   return true
  })
  bind('ask',async q=>{
    if(request)throw Error('Дождитесь окончания предыдущего запроса')

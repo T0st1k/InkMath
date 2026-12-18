@@ -2,6 +2,13 @@
 const Hand=(()=>{
 // Centerline paths, in units of 1/14 of a written digit. | starts another stroke.
 const shapes={
+'<':'10,1 0,7 10,13','>':'0,1 10,7 0,13',
+'≤':'10,0 0,5 10,10|0,14 10,14','≥':'0,0 10,5 0,10|0,14 10,14',
+'[':'5,0 1,0 1,15 5,15',']':'0,0 4,0 4,15 0,15',
+';':'2,6 2,7|2,13 0,17','∪':'0,4 0,10 1,13 5,14 8,13 10,10 10,4',
+'∞':'6,8 3,5 1,5 0,7 0,10 2,12 4,11 9,6 11,5 13,6 14,9 13,11 11,12 9,11 6,8',
+'∈':'9,2 5,2 1,5 1,10 4,13 9,13|1,8 8,8','≈':'0,6 3,4 7,6 10,4|0,10 3,8 7,10 10,8',
+'{':'5,0 2,1 2,6 0,8 2,9 2,14 5,16','}':'0,0 3,1 3,6 5,8 3,9 3,14 0,16',
 '0':'6,0 3,1 1,4 0,9 1,13 4,14 7,12 9,7 9,3 8,1 6,0',
 '1':'1,5 4,3 7,0 6,6 5,14',
 '2':'0,4 2,1 5,0 8,1 9,4 7,7 3,11 0,14 5,13 10,13',
@@ -31,7 +38,7 @@ function box(ss){
  for(const s of ss)for(const [x,y] of s.p||s){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
  return {l,r,t,b,w:r-l,h:b-t,x:(l+r)/2,y:(t+b)/2}
 }
-function write(text,x,y,h,color=0,w=3){
+function write(text,x,y,h,color=0,w=3,compact=false){
  let ss=[],s=h/14,k=0
  for(let char of text){
    const sub=/[₀-₉]/.test(char),sup=char==='²'||char==='³'
@@ -39,7 +46,7 @@ function write(text,x,y,h,color=0,w=3){
    if(!a){x+=s*5;continue}
    let z=s*(sub||sup?.64:1),d=y+(sub?h*.72:sup?-h*.37:0)+Math.sin(++k*2.9)*.35*s
    for(let p of a)ss.push({smooth:true,p:p.map(([u,v])=>[x+z*(u+(.05*Math.sin(k*7))*v),d+v*z]),w:w*(sub||sup?.85:1),color})
-   x+=(box(a).r+3.6)*z
+   x+=(compact&&char==='√'?11:box(a).r+3.6)*z
  }
  return ss
 }

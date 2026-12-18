@@ -35,6 +35,32 @@ const InkLines=(()=>{
    }
    return all.filter(s=>items.has(s))
  }
+ // No equals sign is required for inequalities or a complete trigonometric value.
+ // Anchor the line at a full-height nearby stroke, then expand horizontally.
+ function openRow(list,last){
+   const b=box([last])
+   const near=list.filter(a=>a.h>4&&a.h>a.w*.4&&Math.abs(a.y-b.y)<Math.max(1.1*a.h,1.3*b.h,b.w,18)&&Math.abs(a.x-b.x)<Math.max(5*a.h,5*b.h,4*b.w,80))
+   if(!near.length)return []
+   const h=near.map(a=>a.h).sort((a,b)=>a-b)[Math.floor(near.length*.77)]
+   const anchor=near.filter(a=>a.h>=.78*h&&a.h<1.6*h).sort((a,c)=>Math.abs(a.y-b.y)+.25*Math.abs(a.x-b.x)-Math.abs(c.y-b.y)-.25*Math.abs(c.x-b.x))[0]
+   // A final stroke below a fraction bar belongs with its numerator.
+   const bar=list.find(a=>horizontal(a)&&a.w>.62*h&&b.x>a.l&&b.x<a.r&&b.t>a.y&&b.t-a.y<h*.65&&list.some(u=>u.x>a.l&&u.x<a.r&&u.b<a.y&&a.y-u.b<h*.6))
+   const mid=bar?bar.y:anchor.y
+   const reach=bar?1.85*h:1.13*h
+   const candidates=list.filter(a=>Math.abs(a.y-mid)<=1.18*h&&a.h<3*h)
+   let left=b.l,right=b.r,items=new Set([last])
+   for(let j=0;j<80;j++){
+     let n=items.size
+     for(const a of candidates){
+       if(a.r<left-reach||a.l>right+reach)continue
+       items.add(a.s);left=Math.min(left,a.l);right=Math.max(right,a.r)
+     }
+     if(n===items.size)break
+   }
+   if(items.size<3||items.size>160)return []
+   const all=list.map(a=>a.s)
+   return withPowers(all,all.filter(s=>items.has(s)))
+ }
  function row(all,last){
    const src=all.filter(s=>!s.output&&!s.group)
    if(!src.includes(last))return []
@@ -43,11 +69,12 @@ const InkLines=(()=>{
    const vicinity=list.filter(v=>Math.abs(v.y-end.y)<Math.max(3*end.h,3*end.w,100)&&Math.abs(v.x-end.x)<Math.max(end.h*8,end.w*8,220))
    const eq=bars(vicinity.slice(-200).map(a=>a.s)).sort((a,b)=>cost(a)-cost(b))[0]
    function cost(a){return a.parts.includes(last)?-1:Math.hypot((a.x-end.x)*.34,a.y-end.y)/a.w}
-   if(!eq)return []
+   if(!eq)return openRow(list,last)
    let unit=Math.max(eq.w*1.5,eq.gap*2)
    let near=list.filter(v=>v.x<eq.x-eq.w*.48&&v.r>eq.x-2.6*unit&&v.h>.42*unit&&v.h<4*unit&&Math.abs(v.y-eq.y)<v.h*.68)
      .sort((a,b)=>b.r-a.r)
    if(near.length)unit=Math.max(eq.w*.95,Math.min(unit*2.7,near[0].h))
+   if(list.some(v=>horizontal(v)&&v.w>unit*1.35&&Math.abs(v.y-eq.y)<unit*.45&&Math.abs(v.x-eq.x)<4*unit))unit*=1.68
    let candidates=list.filter(a=>a.b>=eq.y-unit*1.12&&a.t<=eq.y+unit*1.12&&a.y>eq.y-unit*1.10&&a.y<eq.y+unit*.97&&a.h<unit*3.1)
    let left=eq.x-eq.w*.5,right=eq.x+eq.w*.5,items=new Set(eq.parts)
    for(let n=0;n<60;n++){
@@ -59,20 +86,38 @@ const InkLines=(()=>{
      }
      if(items.size===prev)break
    }
-   if(!items.has(last)||items.size<3||items.size>160)return []
+   if(!items.has(last)||items.size<3||items.size>160)return openRow(list,last)
    return withPowers(src,src.filter(s=>items.has(s)))
  }
  function normalize(text){
-   let s=text.trim().replace(/\\(?:left|right|,|!|;|quad|:)/g,'').replace(/\\(?:times|cdot|ast)/g,'*').replace(/\\div/g,'/').replace(/\\pi/g,'pi')
+   let s=text.trim().replace(/\\(?:left|right)/g,'').replace(/\\(?:leqslant|leq|le)|<=|⩽/g,'≤').replace(/\\(?:geqslant|geq|ge)|>=|⩾/g,'≥')
+    .replace(/\\(?:lt)\b/g,'<').replace(/\\(?:gt)\b/g,'>').replace(/\\degree/g,'°').replace(/\\(?:left|right|,|!|;|quad|:)/g,'').replace(/\\(?:times|cdot|ast)/g,'*').replace(/\\div/g,'/').replace(/\\pi/g,'pi')
     .replace(/\\(log|sqrt|sin|cos|tan|ln)/g,'$1').replace(/\^\{?\\circ\}?/g,'°')
-    .replace(/\\equiv$/,'=').replace(/\s+/g,'').replace(/log_\{(\d+)\}/g,'log$1 ').replace(/log_(\d)/g,'log$1 ')
+    .replace(/\\(?:operatorname|mathrm|text)\{(sin|cos|log|ln|tg|lg|g)\}/g,'$1').replace(/\\(?:tg|lg)/g,m=>m.slice(1))
+    .replace(/\^\{2\}/g,'^2').replace(/log\^2_\{(\d+)\}/g,'log^2_$1')
+    .replace(/\\equiv$/,'=').replace(/\s+/g,'').replace(/log_\{(\d+)\}/g,'log$1 ').replace(/log_(\d)(?![.,/])/g,'log$1 ')
+    .replace(/log_\{\\(?:d?frac|tfrac)\{(\d+)\}\{(\d+)\}\}/g,'log_($1/$2)')
+    .replace(/log_\{(\d+[.,]\d+)\}/g,'log_$1')
+    .replace(/log_\{?\(?(\d+)\/(\d+)\)?\}?/g,'log_($1/$2)')
+    .replace(/log\^2_?(\d+)\s*(?:\(x\)|x)/g,'log$1(x)^2')
     .replace(/log(10|[2-9])(\d+) *(?==|$)/g,'log$1 $2').replace(/(\d)[xX](?=\d)/g,'$1*')
    for(let n=0;n<12;n++){
     let before=s
-    s=s.replace(/\\(?:d?frac|tfrac)\{([^{}]*)\}\{([^{}]*)\}/g,'($1)/($2)').replace(/sqrt\{([^{}]*)\}/g,'sqrt($1)').replace(/\^\{(\d+)\}/g,'^$1').replace(/\^\{([^{}]+)\}/g,'^($1)')
+    s=s.replace(/(sin|cos|tan|tg)(\^2)?\\(?:d?frac|tfrac)\{([^{}]*)\}\{([^{}]*)\}/g,'$1$2(($3)/($4))')
+     .replace(/\\(?:d?frac|tfrac)\{([^{}]*)\}\{([^{}]*)\}/g,'($1)/($2)').replace(/sqrt\{([^{}]*)\}/g,'sqrt($1)').replace(/\^\{(\d+)\}/g,'^$1').replace(/\^\{([^{}]+)\}/g,'^($1)')
     if(before===s)break
    }
-   return s.replace(/log(\d+) \(/g,'log$1(').replace(/(\d)\.(?==|$)/g,'$1')
+   // The model often labels a loop with a low tail as g. Only correct in
+   // mathematical number slots, keeping function names and TeX commands intact.
+   s=s.replace(/log|tg|lg|\\[a-zA-Z]+|[gG]/g,(m,i,full)=>{
+     if(m!=='g'&&m!=='G')return m
+     const before=full.slice(0,i),after=full.slice(i+1)
+     if(/[a-wyz]$/i.test(before)&&!/(?:sin|cos|tan|log|ln|tg|lg|sqrt|[gG])$/.test(before))return m
+     if(/^[a-wyz]/i.test(after)&&!/^(?:[gG]|pi|log|sin|cos|tg|tan|ln)/.test(after))return m
+     if(/^\(x\)/.test(after))return m
+     return '9'
+   })
+   return s.replace(/log_\{(\d+)\}/g,'log$1 ').replace(/log_(\d)(?![\d.,])/g,'log$1 ').replace(/log(\d+) \(/g,'log$1(').replace(/(\d)\.(?==|$)/g,'$1')
  }
  function prepare(ss){
    // Correctly retain stroke order. All geometric tests are independent of zoom.
@@ -97,18 +142,24 @@ const InkLines=(()=>{
  // Reopen a completed equation when another digit is appended to its right side.
  function continuation(all,stroke){
    const last=box([stroke]),groups=new Map()
-   for(const s of all)if(!s.output&&s.group&&/x/i.test(s.raw)&&/=.+/.test(s.raw)){
+   for(const s of all)if(!s.output&&s.group&&(/x/i.test(s.raw)&&/[=<>≤≥].+/.test(s.raw)||/^(sin|cos|tg|tan)/i.test(s.raw)&&!s.raw.endsWith('='))){
      if(!groups.has(s.group))groups.set(s.group,[])
      groups.get(s.group).push(s)
    }
    for(const [id,ss] of [...groups].reverse()){
      const b=box(ss),eq=bars(ss).sort((a,b)=>b.x-a.x)[0]
-     if(!eq)continue
+
      const base=ss.map(s=>box([s])).sort((a,b)=>b.r-a.r)[0]
-     const h=Math.max(base.h,eq.w,eq.gap*2)
-     if(last.l>b.r-h*.38&&last.l<b.r+h*.86&&last.r>b.r-h*.15&&Math.abs(last.y-eq.y)<h*.7&&last.h<h*1.9)return id
+     const h=Math.max(base.h,eq?.w||0,eq?eq.gap*2:0,Math.min(b.h,base.w*2))
+     if(last.l>b.r-h*.38&&last.l<b.r+h*.86&&last.r>b.r-h*.15&&Math.abs(last.y-(eq?.y??base.y))<h*.7&&last.h<h*1.9)return id
    }
  }
- return {row,normalize,prepare,bars,withPowers,continuation}
+ function complete(raw){
+   if(/[<>≤≥]/.test(raw))return !/[<>≤≥]$/.test(raw.replace(/=$/,''))
+   if(raw.endsWith('='))return !raw.includes('x')||raw.indexOf('=')!==raw.length-1
+   if(raw.includes('='))return raw.includes('x')
+   return /^(sin|cos|tan|tg)/.test(raw)&&/(?:pi|π|°|\)|\d)$/.test(raw)&&!raw.includes('x')
+ }
+ return {complete,row,normalize,prepare,bars,withPowers,continuation}
 })()
 if(typeof module!=='undefined')module.exports=InkLines

@@ -9,6 +9,7 @@ async function start(){
  const enc=await load('encoder.onnx'),dec=await load('decoder.onnx')
  return async (paths,beam=3)=>{
   const rows=features(paths),n=rows.length
+  if(!n)return {text:"",score:0}
   const points=new ort.Tensor('float32',Float32Array.from(rows.flat()),[1,n,8])
   const point_mask=new ort.Tensor('bool',new Uint8Array(n).fill(1),[1,n])
   const mem=await enc.run({points,point_mask})

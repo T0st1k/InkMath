@@ -6,8 +6,26 @@ document.querySelectorAll('[data-i]').forEach(e=>ico(e,e.dataset.i))
 function btn(text,icon,fn,cls=''){let e=el('button',cls,text);ico(e,icon);e.onclick=fn;return e}
 const canvas=$('canvas'),ctx=canvas.getContext('2d'),paper=$('paper'),panel=$('panel'),pop=$('pop')
 let W,H,ratio,tool='pen',width=3,color=0,space=false,drag,sel=[],undo=[],redo=[],timer,delay,saver,anim,requestId=0
-let state
-try{state=JSON.parse(localStorage.getItem('inkmath-v1'))}catch{}
+let state,storageKey='inkmath-v1',recovered=false,readOnly=false
+function loadNotes(key){
+ const data=localStorage.getItem(key)
+ if(data===null)return
+ const doc=JSON.parse(data)
+ if(!Array.isArray(doc?.notes)||!Number.isInteger(doc.current)||!doc.notes[doc.current])throw Error('Invalid notebook')
+ for(const n of doc.notes){
+   if(!Array.isArray(n?.ss)||typeof n.name!=='string'||!n.ss.every(s=>Array.isArray(s?.p)&&s.p.length&&s.p.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))))throw Error('Invalid strokes')
+   if(!Number.isFinite(n.z)||n.z<.15||n.z>5)n.z=1
+   for(const axis of ['x','y'])if(!Number.isFinite(n[axis])||Math.abs(n[axis])>1e8)n[axis]=0
+ }
+ if(!Array.isArray(doc.recent))doc.recent=[0]
+ if(!['local','cloud'].includes(doc.mode))doc.mode='local'
+ return doc
+}
+try{state=loadNotes(storageKey)}catch{
+ // Never replace an unreadable notebook with the first-launch demo.
+ recovered=true;storageKey+='-recovery'
+ try{state=loadNotes(storageKey)}catch{readOnly=true}
+}
 const first=!state
 const blank=name=>({name,ss:[],x:0,y:0,z:1})
 state??={notes:[blank('Примеры')],current:0,grid:true,mode:'local',model:'qwen3-vl:4b',light:false}
@@ -51,7 +69,7 @@ function toast(msg,fn){
  clearTimeout(timer);let t=$('toast');t.textContent=msg;t.hidden=false
  t.onclick=()=>{t.hidden=true;fn?.()};timer=setTimeout(()=>t.hidden=true,fn?5500:3100)
 }
-function save(){try{localStorage.setItem('inkmath-v1',JSON.stringify(state))}catch{toast('Не удалось сохранить доску. Экспортируйте записи.')}}
+function save(){try{if(readOnly)throw Error();localStorage.setItem(storageKey,JSON.stringify(state))}catch{toast('Не удалось сохранить доску. Экспортируйте записи.')}}
 function changed(){clearTimeout(saver);saver=setTimeout(save,300);paint()}
 window.onbeforeunload=save
 function snapshot(){undo.push(board.ss.slice());if(undo.length>90)undo.shift();redo=[]}
@@ -157,13 +175,13 @@ async function recognize(input,force=false){
  if(input.length>160)throw Error('Выделите одну строку')
  if(!input.length||!bridge?.recognize)return {raw:expression(input),score:1}
  const stored=input[0]
- if(!force&&stored.group&&stored.engine===2&&input.every(v=>v.group===stored.group)&&board.ss.filter(v=>!v.output&&v.group===stored.group).length===input.length)return {raw:stored.raw,score:1}
+ if(!force&&stored.group&&stored.engine>=2&&input.every(v=>v.group===stored.group)&&board.ss.filter(v=>!v.output&&v.group===stored.group).length===input.length)return {raw:stored.raw,score:1}
  if(!force&&scanned.has(input))return scanned.get(input)
  const task=(async()=>{
    const {paths,terminal}=InkLines.prepare(input)
    const {text,score}=await bridge.recognize(paths)
    let raw=InkLines.normalize(text)
-   if(terminal&&raw&&!raw.includes('=')&&/^[0-9+()*^ .\-/a-z°]+$/i.test(raw))raw+='='
+   if(terminal&&raw&&!/[=<>≤≥]/.test(raw)&&/^[0-9+()*^ .\-/a-z°]+$/i.test(raw))raw+='='
    return {raw:raw||text,score}
  })()
  scanned.set(input,task)
@@ -187,24 +205,30 @@ function unlink(groups){
  board.ss=board.ss.filter(s=>!s.output||!groups.has(s.group)).map(s=>groups.has(s.group)?{p:s.p,w:s.w,color:s.color}:s)
 }
 function answer(input,raw,animate=true){
- const {answer,equation}=solve(raw)
+ const {answer,equation,inequality}=solve(raw)
  let b=box(input),group=++gid,groups=new Set(input.map(s=>s.group).filter(Boolean))
  let keep=board.ss.filter(s=>!input.includes(s))
  board.ss=keep;unlink(groups)
- let linked=input.map(({p,w,color,smooth})=>({p,w,color,smooth,group,raw,engine:2}))
+ let linked=input.map(({p,w,color,smooth})=>({p,w,color,smooth,group,raw,engine:3}))
  const heights=input.map(s=>box([s])).filter(v=>v.h>b.h*.25&&v.h>v.w*.42).sort((a,b)=>a.h-b.h)
  const digit=heights[Math.floor(heights.length*.62)]
  const bars=input.map(s=>box([s])).filter(a=>a.h<a.w*.32).sort((a,b)=>b.x-a.x)
  let h=Math.max(10,Math.min(90,digit?.h||b.h)),x=b.r+h*.68,y=(bars.length>=2?(bars[0].y+bars[1].y)/2:b.y)-h*.5
  
  let display=answer
+ if(!equation&&!raw.trim().endsWith('='))display='= '+answer
  if(equation){
-   x=b.l;y=b.b+Math.max(h*.42,12/board.z)
+   x=b.l;y=b.b+Math.max(h*.51,14/board.z)
+   if(inequality){
+     const preview=write(display,0,0,h)
+     h*=Math.min(.88,Math.max(b.w,h*6)/Math.max(1,box(preview).w))
+     h=Math.max(14/board.z,h)
+   }
    const roots=answer.match(/^x = (.+), (.+)$/)
    if(roots)display='x₁ = '+roots[1]+', x₂ = '+roots[2]
  }
- let glyphs=write(display,x,y,h,1,input[0].w)
- if(/^-?\d+\/\d+$/.test(answer)&&raw.includes(')/(')){
+ let glyphs=write(display,x,y,h,1,input[0].w,true)
+ if(/^-?\d+\/\d+$/.test(display)&&raw.includes(')/(')){
     const parts=answer.split('/'),len=(Math.max(...parts.map(a=>a.length))*.94+.5)*h
     glyphs=[{p:[[x,y+h*.5],[x+len,y+h*.5]],color:1,w:input[0].w}]
     parts.forEach((v,i)=>{const a=write(v,0,y+h*(i?.84:-.86),h,1,input[0].w),cx=box(a).x
@@ -214,6 +238,9 @@ function answer(input,raw,animate=true){
  if(!result.length)throw Error('Не удалось вывести ответ')
  if(!equation&&animate&&box(result).r*board.z+board.x>W-12)result=result.map(s=>({...s,p:s.p.map(([u,v])=>[u-x+b.l,v-y+b.b+h*.7])}))
  board.ss.push(...linked,...result)
+ if(inequality&&W>0&&box(result).r*board.z+board.x>W-12){
+   board.x=Math.max(16-b.l*board.z,W-16-box(result).r*board.z)
+ }
  if(equation&&animate&&H>0){
    const cutoff=box(result).b*board.z+board.y-(H-98)
    if(cutoff>0)board.y-=Math.min(cutoff,Math.max(0,b.t*board.z+board.y-100))
@@ -235,7 +262,7 @@ $('solveNow').onclick=async()=>{
    const waiting=board.ss.filter(s=>!s.output&&!s.group)
    if(!waiting.length)return toast('Напишите пример или выделите запись')
    input=InkLines.row(board.ss,waiting.at(-1))
-   if(!input.length)return toast('Поставьте знак = или выделите пример инструментом S')
+   if(!input.length)return toast('Выделите пример инструментом S')
  }
  const current=board,ticket=recognitionTicket
  const valid=()=>current===board&&ticket===recognitionTicket&&!drag&&!dlg.open&&input.every(s=>board.ss.includes(s))
@@ -262,11 +289,10 @@ async function auto(s){
  if(!valid())return
  let {raw,score}=predicted
  const fix=()=>{if(valid())editor(row,raw)}
- if(!raw.includes('=')||score<.61||raw.includes('\\')){
+ if(!InkLines.complete(raw))return
+ if(score<.61||raw.includes('\\')){
    toast('Проверить запись «'+raw+'»',fix);return
  }
- if(!raw.endsWith('=')&&!raw.includes('x'))return
- if(raw.endsWith('=')&&raw.includes('x')&&raw.indexOf('=')===raw.length-1)return
  try{
    answer(row,raw);changed()
  }catch(err){
@@ -347,7 +373,8 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=()=>{drag=null;paint()}
 $('delete').onclick=()=>{if(!sel.length)return;snapshot();board.ss=board.ss.filter(s=>!sel.includes(s));unlink(new Set(sel.map(v=>v.group).filter(Boolean)));deselect();changed()}
 const dlg=$('dialog'),inside=$('inside')
-function modal(title,...children){$('heading').textContent=title;inside.replaceChildren(...children);dlg.showModal()}
+dlg.addEventListener('close',()=>{for(const input of inside.querySelectorAll('input[type=password]'))input.value=''})
+function modal(title,...children){cancelPending();$('heading').textContent=title;inside.replaceChildren(...children);dlg.showModal()}
 $('cancel').onclick=()=>dlg.close()
 dlg.onclick=e=>{if(e.target===dlg){let r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}}
 function field(title,value='',type='text'){
@@ -395,15 +422,15 @@ $('notes').onclick=()=>menu($('notes'),...state.notes.map((n,j)=>btn(n.name,n===
 function editor(input=[],raw=''){
  clearTimeout(delay)
  let f=field('Формула',raw),err=el('p','error')
- f.input.placeholder='log2(8) или x^2 − 5x + 6 = 0'
+ f.input.placeholder='sin π/6 или log2(x-1) ≤ 3'
  function run(){
    try{
      let r=f.input.value.trim();solve(r)
      let a=input
      if(!a.length){
-       if(!r.includes('='))r+='='
-       const text=r.replace(/(\d)\s*:\s*(?=\d)/g,'$1/').replace(/[·⋅∙]/g,'*').replace(/log_?(\d+)/gi,(_,n)=>'log'+[...n].map(c=>String.fromCharCode(8320+Number(c))).join('')).replace(/sqrt/gi,'√').replace(/\^2(?!\d)/g,'²').replace(/\^3(?!\d)/g,'³').replace(/pi/gi,'π').replace(/[−–]/g,'-').replace(/×/g,'*').replace(/÷/g,'/').replace(/х/g,'x')
-       if(/[^0-9\s.+=()*\/^,²³₀-₉xlogasincte√π°-]/i.test(text))throw Error('Для этой записи используйте кисть или разбор с ИИ')
+       if(!/[=<>≤≥]/.test(r))r+='='
+       const text=r.replace(/<=/g,'≤').replace(/>=/g,'≥').replace(/пи/gi,'π').replace(/log_?\{([\d./]+)\}/gi,'log($1)').replace(/log_\(/gi,'log(').replace(/log_(\d)/gi,'log$1').replace(/(\d)\s*:\s*(?=\d)/g,'$1/').replace(/[·⋅∙]/g,'*').replace(/log_?(\d+)(?![\d.,])/gi,(_,n)=>'log'+[...n].map(c=>String.fromCharCode(8320+Number(c))).join('')).replace(/sqrt/gi,'√').replace(/\^2(?!\d)/g,'²').replace(/\^3(?!\d)/g,'³').replace(/pi/gi,'π').replace(/[−–]/g,'-').replace(/×/g,'*').replace(/÷/g,'/').replace(/х/g,'x')
+       if(/[^0-9\s.+=<>≤≥()*\/^,²³₀-₉xlogasincte√π°-]/i.test(text))throw Error('Для этой записи используйте кисть или разбор с ИИ')
        const y=(board.ss.length?box(board.ss).b+62:(H*.35-board.y)/board.z)
        a=write(text.toLowerCase(),(W*.18-board.x)/board.z,y,36,color,width)
        if(!a.length)throw Error('Введите пример')
@@ -413,7 +440,7 @@ function editor(input=[],raw=''){
    }catch(e){err.textContent=e.message}
  }
  f.input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();run()}}
- modal(input.length?'Проверить формулу':'Ввести формулу',f,el('p','',input.length?'Поправьте распознанную запись. Исходные штрихи останутся на доске.':'Дробь — 3/4, степень — 2^3, корень — sqrt(9). Для градусов добавьте °.'),err,btn('Вычислить','equal',run,'primary'))
+ modal(input.length?'Проверить формулу':'Ввести формулу',f,el('p','',input.length?'Поправьте распознанную запись. Исходные штрихи останутся на доске.':'Попробуйте sin π/6, x² − 9 ≥ 0 или log_(1/2)(x) < 2. Для градусов добавьте °.'),err,btn('Вычислить','equal',run,'primary'))
  f.input.focus()
 }
 $('type').onclick=()=>editor()
@@ -429,11 +456,32 @@ function formula(s,cls='eq'){
  return node
 }
 function tex(raw){
- return raw.replace(/=\s*$/,'').replace(/log_?(\d+)/g,'\\log_{$1} ').replace(/sqrt/g,'\\sqrt').replace(/²/g,'^2').replace(/³/g,'^3').replace(/\*/g,' \\cdot ').replace(/\((\d+)\)\/\((\d+)\)/g,'\\frac{$1}{$2}')
+ return raw.replace(/([₀-₉])(?=\d)/g,'$1 ').replace(/[₀-₉]/g,n=>n.charCodeAt(0)-8320).replace(/=\s*$/,'').replace(/log_?(\d+[.,]\d+)/g,'log_($1)').replace(/<=|≤/g,'\\le ').replace(/>=|≥/g,'\\ge ').replace(/(?:пи|pi|π)/gi,'\\pi ').replace(/(sin|cos|tan|ln)/g,'\\$1 ').replace(/log_?\(([\d./]+)\)(?=\s*[(x])/g,'\\log_{$1} ').replace(/log_?(\d+)/g,'\\log_{$1} ').replace(/sqrt/g,'\\sqrt').replace(/²/g,'^2').replace(/³/g,'^3').replace(/\*/g,' \\cdot ').replace(/\((\d+)\)\/\((\d+)\)/g,'\\frac{$1}{$2}')
 }
 function reveal(title){
  $('panelTitle').textContent=title;panel.hidden=false
  $('detail').replaceChildren();$('panelButtons').replaceChildren();$('detail').scrollTop=0;resize()
+}
+function numberLine({points,nodes}){
+ const wrap=el('div','axis'),c=el('canvas'),g=c.getContext('2d')
+ const gap=Math.max(56,Math.min(116,298/(points.length+1)),...points.map(p=>9*p.length+12))
+ const w=Math.max(295,gap*(points.length+1)),step=w/(points.length+1)
+ c.width=2*w;c.height=124;c.style.width=w+'px';c.style.height='62px'
+ g.scale(2,2);g.strokeStyle=css('sub');g.lineWidth=1.5
+ g.beginPath();g.moveTo(6,23);g.lineTo(w-6,23);g.stroke()
+ const line=css('accent')
+ for(let i=0;i<=points.length;i++){
+   if(!nodes[2*i])continue
+   g.fillStyle=line;g.fillRect(i*step,21,step,4)
+ }
+ g.font='14px Inter';g.textAlign='center'
+ points.forEach((v,i)=>{
+   let x=(i+1)*step
+   g.beginPath();g.arc(x,23,5,0,2*Math.PI)
+   g.strokeStyle=line;g.lineWidth=2;g.fillStyle=nodes[2*i+1]?line:css('panel');g.fill();g.stroke()
+   g.fillStyle=css('ink');g.fillText(v,x,51)
+ })
+ wrap.append(c);return wrap
 }
 function showSteps(raw=expression(sel)){
  let r
@@ -448,7 +496,8 @@ function showSteps(raw=expression(sel)){
     let n=el('div','step');n.append(el('small','',i+1),el('h3','',title),formula(math));d.append(n)
  })
  let res=el('div','result')
- res.append(el('h3','','Ответ'),formula(r.steps.at(-1)?.[0]==='Записываем ответ'?r.steps.at(-1)[1]:r.answer==='∅'?'\\varnothing':r.answer==='ℝ'?'\\mathbb R':r.answer.replace(/^(-?\d+)\/(\d+)$/,'\\frac{$1}{$2}')))
+ res.append(el('h3','','Ответ'),formula(r.tex||((r.steps.at(-1)?.[0]==='Записываем ответ')?r.steps.at(-1)[1]:r.answer==='∅'?'\\varnothing':r.answer==='ℝ'?'\\mathbb R':r.answer.replace(/^(-?\d+)\/(\d+)$/,'\\frac{$1}{$2}'))))
+ if(r.axis)res.append(numberLine(r.axis))
  d.append(res)
  const current=sel.slice()
  $('panelButtons').append(btn('Проверить формулу','pencil',()=>{if(current.every(s=>board.ss.includes(s)))editor(current,r.source);else closePanel()}))
@@ -532,8 +581,9 @@ function renderText(s){
 }
 $('ai').onclick=async()=>{
  if(!bridge)return modal('Разбор с ИИ',el('p','','Откройте InkMath.exe в Windows, чтобы подключить Ollama или DeepSeek.'))
- const mode=state.mode,model=state.model,local=mode==='local'
+ const mode=state.mode,model=state.model,local=mode==='local',selected=sel
  if(!local&&!await bridge.hasKey())return settings()
+ if(!selected.length||sel!==selected||dlg.open)return
  const scannedText=await scanSelection();if(scannedText===null)return; const kind=el('select'),f=field('Проверьте формулу',scannedText),im=el('img'),info=el('p')
  im.id='preview';im.src=raster(sel,true).toDataURL()
  kind.add(new Option('Изображение выделения','image'));kind.add(new Option('Только текст формулы','text'))
@@ -541,6 +591,7 @@ $('ai').onclick=async()=>{
  kind.onchange=()=>{im.hidden=kind.value==='text';f.hidden=!im.hidden};kind.onchange()
  info.textContent=local?'Запрос получит локальная модель '+model+'.':'Выбранные данные будут отправлены в DeepSeek. Запрос оплачивается по тарифу API.'
  modal(local?'Разобрать на этом ПК':'Отправить в DeepSeek?',kind,im,f,info,btn(local?'Начать разбор':'Отправить','arrow-right',async()=>{
+   if(!dlg.open)return
    const q={mode,model,formula:im.hidden?f.input.value:'',png:im.hidden?'':im.src.split(',')[1]}
    dlg.close();let id=++requestId;reveal('Разбор с ИИ')
    const d=$('detail'),foot=$('panelButtons')
@@ -560,10 +611,11 @@ $('ai').onclick=async()=>{
 }
 $('help').onclick=()=>modal('Как пользоваться',
  el('p','','Пишите знаки раздельно. Закончите пример знаком = и сделайте паузу. В настройках можно изменить паузу или включить ручной режим «Решить». Для логарифма пишите log2 8 = с пробелом перед 8. Уравнение завершите правой частью, например x² − 5x + 6 = 0.'),
+ el('p','','Запишите sin π/6, cos 45° или неравенство без знака = в конце. Например, x² − 9 ≥ 0 или log₂(x − 1) ≤ 3. Для дробного основания введите log_(1/2)(x) > 2.'),
  el('p','','Клик по ответу открывает формулу для исправления. Можно также выделить пример и нажать карандаш. Круговая стрелка запускает повторное распознавание выделения.'),
  el('p','','Обведите пример лассо или протяните рамку по диагонали. «По шагам» работает без ИИ. Для сложных задач нажмите «Разобрать с ИИ».'),
  el('p','','B — кисть, E — ластик, S — выделение, T — формула. Правая кнопка стирает штрих, пробел и перетаскивание двигают доску. Масштаб меняется колесом.'),
- el('p','','InkMath 0.3 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
+ el('p','','InkMath 0.4 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
 window.onkeydown=e=>{
  if(dlg.open||e.target.tagName==='INPUT')return
  if(e.code==='Escape'){pop.hidden=true;deselect();selectTool('pen');return}
@@ -593,5 +645,6 @@ function demo(){
  showSteps();fit()
 }
 theme();resize();selectTool('pen')
-if(first)demo()
+if(first&&!recovered)demo()
+if(recovered)modal('Не удалось открыть прежние доски',el('p','',readOnly?'Автосохранение отключено. Исходные данные сохранены. Экспортируйте новые записи вручную.':'Исходные данные оставлены без изменений. Новые записи сохраняются отдельно.'),btn('Понятно','check',()=>dlg.close(),'primary'))
 new ResizeObserver(resize).observe(paper)

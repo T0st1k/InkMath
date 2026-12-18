@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 const target=resolve('dist/InkMath')
 if(existsSync(target))throw Error('Move the existing dist/InkMath directory first')
-const input=await downloadArtifact({version:'45.8.1',artifactName:'electron',platform:'win32',arch:'x64'})
+const input=await downloadArtifact({version:'45.8.2',artifactName:'electron',platform:'win32',arch:'x64'})
 mkdirSync(target,{recursive:true})
 if(process.platform==='win32'){
  execFileSync('tar.exe',['-xf',input,'-C',target])

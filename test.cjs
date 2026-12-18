@@ -37,7 +37,7 @@ async function test(){
     body=JSON.parse(obj.body)
     assert.equal(url,'https://api.deepseek.com/chat/completions')
     assert.equal(obj.headers.Authorization,'Bearer demo-token')
-    return {ok:true,json:async()=>({choices:[{message:{content:'Ответ'}}]})}
+    return Response.json({choices:[{message:{content:'Ответ'}}]})
   }
   assert.equal(await ask({mode:'cloud',model:'unused',formula:'',png},'demo-token',new AbortController().signal),'Ответ')
   assert.equal(body.messages[1].content[1].image_url.url,'data:image/png;base64,'+png)
@@ -45,7 +45,70 @@ async function test(){
   await ask({mode:'cloud',model:'unused',formula:'log2(8)',png:''},'demo-token',new AbortController().signal)
   assert.equal(body.messages[1].content,'log2(8)')
   await assert.rejects(ask({mode:'cloud',model:'unused',formula:'',png},'',new AbortController().signal))
+  global.fetch=async()=>new Response(' '.repeat(2*1024*1024+1))
+  await assert.rejects(ask({mode:'cloud',model:'unused',formula:'1+2',png:''},'demo-token',new AbortController().signal),/слишком большой/)
+  global.fetch=async()=>Response.json({models:[{name:'remote',size:3e9,remote_host:'cloud'}]})
+  await assert.rejects(ask({mode:'local',model:'remote',formula:'1+2',png:''},'',new AbortController().signal),/локальную модель/)
   console.log('Mock cloud checks passed')
  }finally{global.fetch=original}
 }
 test().catch(err=>{console.error(err);process.exitCode=1})
+
+const {normalize,complete}=require('./src/lines')
+const examples={
+ 'sin π/6':'1/2','sin пи/6':'1/2','cos π/3=':'1/2','cos π/4':'√2/2','sin π/3':'√3/2',
+ 'sin 7π/6':'-1/2','cos(-π/6)':'√3/2','sin²π/4 + cos²π/4':'1','cos 270°':'0',
+ 'sin(π)/6':'0','sin 3π/2':'-1','sin(-5π/6)':'-1/2','tan(π/3)':'√3',
+ 'log_{2}(8)':'3','log_2(x-1)≤3':'(1; 9]','log₂ x > 3':'(8; +∞)',
+ 'log_(1/2)(x-1)>2':'(1; 5/4)','log_{1/2}(x)<=-2':'[4; +∞)',
+ 'log0,5(x)<2':'(1/4; +∞)','2<log2 x<=3':'(4; 8]','ln(x)≤0':'(0; 1]',
+ 'log2(x-2)≤log2(x+2)':'(2; +∞)','log2(x)+log2(x-2)≤3':'(2; 4]',
+ 'log2(x)-log2(x-2)≤3':'[16/7; +∞)','log2(x²-1)>0':'(-∞; -√2) ∪ (√2; +∞)',
+ 'log2(2-x)>log2(x+1)':'(-1; 1/2)','log2(-x²-2)<1':'∅',
+ 'x²-7x+12>0':'(-∞; 3) ∪ (4; +∞)','x²-9≥0':'(-∞; -3] ∪ [3; +∞)',
+ '(x-1)²<=0':'{1}','(x-1)²>0':'(-∞; 1) ∪ (1; +∞)','-2x+6<0':'(3; +∞)',
+ 'x²+1>0':'ℝ','x²+1<0':'∅','x²-2≤0':'[-√2; √2]','-1<x<=2':'(-1; 2]',
+ '(x+1)/(x-1)≤0':'[-1; 1)','(x-1)/(x-1)>=1':'(-∞; 1) ∪ (1; +∞)',
+ '1/x<0':'(-∞; 0)','x>1= ' :'(1; +∞)','x²-7x+12=0':'x = 3, 4'
+}
+for(let [f,a] of Object.entries(examples))eq(f,a)
+for(let f of ['x>','x<>3','log1(x)<1','log0(x)>2','log2(x)+log3(x)>0','x^3>0','log2(x)>x','x/0<1','log2(x)-log3(x)>1'])assert.throws(()=>solve(f),f)
+for(let [raw,a] of [
+ ['\\sin\\frac{\\pi}{6}','1/2'],['\\cos\\left(\\frac{\\pi}{3}\\right)','1/2'],
+ ['\\log_{\\frac{1}{2}}(x)\\geq2','(0; 1/4]'],['\\log_{2}g=','3.1699250014'],
+ ['g+g=','18'],['1g+2=','21'],['\\sqrt{g}=','3'],['x^{2}-g\\leq 0','[-3; 3]'],
+ ['\\log_{g}81=','2'],['g x=18','x = 2'],['sin30\\degree','1/2']
+])eq(normalize(raw),a)
+assert.equal(normalize('g(x)'),'g(x)')
+assert.equal(normalize('tg(0)'),'tg(0)')
+assert.equal(normalize('lg(100)'),'lg(100)')
+assert(!complete('x>')&&!complete('x=')&&complete('x≤1')&&complete('sinpi/6'))
+console.log(Object.keys(examples).length,'math cases and OCR corrections passed')
+eq('log2(x)^2-3log2(x)+2≤0','[2; 4]')
+eq('log_(1/2)(x)^2-3log_(1/2)(x)+2<0','(1/4; 1/2)')
+eq('log2(x)^2≥0','(0; +∞)')
+eq('log2(x)^2<0','∅')
+eq('log2(x)^2=4','{1/4} ∪ {4}')
+eq('2log2(x)≥6','[8; +∞)')
+eq(normalize('\\log_{\\frac{1}{2}}x>3'),'(0; 1/8)')
+eq(normalize('\\log_{2}x^2>2'),'(-∞; -2) ∪ (2; +∞)')
+eq(normalize('\\log^2_{2}(x)-3\\log_{2}(x)+2<0'),'(2; 4)')
+eq(normalize('\\sin^{2}\\frac{\\pi}{6}'),'1/4')
+eq('log₂8=','3')
+eq('cos 15°','(√6+√2)/4')
+eq('sin π/12','(√6-√2)/4')
+// Compare solver membership against direct evaluation at roots and on both sides.
+let evaluated=0
+for(const [op,test] of [['<',n=>n<0],['>',n=>n>0],['≤',n=>n<=0],['≥',n=>n>=0]]){
+ for(let a=-4;a<=4;a++)for(let b=-3;b<=3;b++){
+   const {points,nodes}=solve('(x-('+a+'))*(x-('+b+'))'+op+'0').axis
+   const bounds=points.map(Number)
+   for(let x=-5;x<=5;x+=.5){
+     const idx=bounds.findIndex(y=>y>=x)
+     const token=idx<0?nodes.length-1:idx*2+Number(bounds[idx]===x)
+     assert.equal(nodes[token],test((x-a)*(x-b)))
+     evaluated++
+   }
+ }
+}
+console.log(evaluated,'quadratic sign checks passed')

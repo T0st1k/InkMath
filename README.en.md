@@ -4,12 +4,12 @@
   A desktop math board with offline handwriting recognition and step-by-step solutions.</p>
   <p><a href="README.md">Русский</a>　·　<a href="BUILD.md">Build</a>　·　<a href="https://github.com/T0st1k/InkMath/issues">Issues</a></p>
   <img src="docs/board.png" width="100%" alt="InkMath showing a logarithm, fractions and a quadratic equation with a worked solution">
-  <p><sub>Version 0.3　 /　Russian interface　 /　Noncommercial use</sub></p>
+  <p><sub>Version 0.4　 /　Russian interface　 /　Noncommercial use</sub></p>
 </div>
 
 ## Download
 
-[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.3.0/InkMath-0.3-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.3.0/InkMath-0.3-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.3.0/SHA256SUMS.txt)
+[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.4.0/InkMath-0.4-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.4.0/InkMath-0.4-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.4.0/SHA256SUMS.txt)
 
 Extract the entire archive and open InkMath. These are test builds. The Windows executable is unsigned and the Mac app is not notarized by Apple.
 
@@ -22,6 +22,12 @@ Extract the entire archive and open InkMath. These are test builds. The Windows 
 Click an answer to correct a misread symbol. In **Настройки → Ответ на доске**, set the delay or switch to manual mode and press **Enter** to solve. Press **B** for the pen, **E** for the eraser or **T** to type a formula. Hold Space and drag to pan. Boards are saved locally and export to PNG or PDF.
 
 The solver handles arithmetic, powers, logs, trigonometry and linear or quadratic equations in one variable over the reals. Angles default to radians. Check the transcription before relying on an answer.
+
+## New in 0.4
+
+Try **sin π/6**, **cos π/4** or **log₂(x − 1) ≤ 3**. The answers are 1/2, √2/2 and (1; 9] respectively. Inequalities and complete trig expressions work without a trailing equals sign. Select a line and press **По шагам** for steps and a schematic number line with open and closed endpoints.
+
+The solver covers linear and quadratic inequalities, selected rational forms and constant-base logarithms. Nested logs, variable bases and arbitrary systems are outside its scope. The recognizer now checks for the digit 9 where a g would otherwise be read in a numeric context. Unreadable notebooks are preserved instead of being overwritten with demo data.
 
 ## Privacy and optional AI
 

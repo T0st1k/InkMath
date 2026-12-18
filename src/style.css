@@ -25,7 +25,7 @@ em{display:block;width:1px;height:20px;margin:0 8px;background:var(--line)}
 #notes svg{width:16px}
 main{height:calc(100vh - 60px);display:flex}
 #paper{position:relative;flex:1;min-width:0;overflow:hidden}
-canvas{display:block;position:absolute;inset:0;touch-action:none;width:100%;height:100%}
+#canvas{display:block;position:absolute;inset:0;touch-action:none;width:100%;height:100%}
 .bar,#pop,dialog{background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:6px;gap:4px;box-shadow:0 4px 16px #0002}
 #tools{position:absolute;left:50%;transform:translateX(-50%);top:24px}
 #tools button{height:40px;width:40px}
@@ -53,7 +53,7 @@ p{color:var(--sub);font-size:13px;line-height:1.65}
 .step{position:relative;padding-left:36px;padding-bottom:24px}
 .step small{position:absolute;left:0;top:0;width:24px;line-height:24px;text-align:center;background:var(--hover);color:var(--sub);border-radius:50%;font-size:12px}
 .step h3{color:var(--sub);margin:0 0 12px}
-.eq{font-size:16px;overflow:auto;padding:2px 0}
+.eq{font-size:16px;overflow-x:auto;overflow-y:hidden;padding:7px 0}
 .result{border-top:1px solid var(--line);padding:20px 0;color:var(--accent)}
 .result .eq{font-size:20px;margin-top:8px}
 #panelButtons{display:grid;gap:12px;padding-top:12px}
@@ -88,3 +88,5 @@ label.row{justify-content:flex-start}
 #pop .colors .swatch svg{position:absolute;color:var(--bg);stroke-width:2.4}
 #solveNow{box-shadow:0 2px 8px #0001;pointer-events:auto}
 @media(max-width:1110px){#tools{gap:0}#tools button{min-width:32px;width:32px;height:36px}#tools em{margin:0 3px}}
+
+.axis{overflow-x:auto;scrollbar-width:thin}
