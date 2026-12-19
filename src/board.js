@@ -27,11 +27,12 @@ try{state=loadNotes(storageKey)}catch{
  try{state=loadNotes(storageKey)}catch{readOnly=true}
 }
 const first=!state
-const blank=name=>({name,ss:[],x:0,y:0,z:1})
+const blank=name=>({name,ss:[],x:0,y:0,z:1,manual:false})
 state??={notes:[blank('Примеры')],current:0,grid:true,mode:'local',model:'qwen3-vl:4b',light:false}
 let board=state.notes[state.current]
 state.wait??=1800
-state.manual??=false
+for(const note of state.notes)note.manual??=Boolean(state.manual)
+delete state.manual
 state.recent??=[0]
 color=state.ink??0
 let palette
@@ -57,7 +58,19 @@ function showColors(){
  if(tool==='pen'&&!space)canvas.style.cursor=penCursor()
 }
 const css=k=>getComputedStyle(document.body).getPropertyValue('--'+k)
+function syncAuto(){
+ $('autoSolve').setAttribute('aria-checked',String(!board.manual))
+ $('solveNow').hidden=!board.manual
+ $('hint').hidden=board.manual
+}
+$('autoSolve').onclick=()=>{
+ cancelPending()
+ board.manual=!board.manual
+ $('toast').hidden=true
+ syncAuto();save()
+}
 function theme(){
+ syncAuto()
  document.body.classList.toggle('light',!!state.light)
  palette=[css('ink'),css('accent'),...(state.light?['#2452bb','#bc580f','#ab277d']:['#8bbaff','#f6be7b','#efa0bd'])]
  $('mode').textContent=state.mode==='local'?'На этом ПК':'DeepSeek';ico($('mode'),state.mode==='local'?'cpu':'cloud')
@@ -70,7 +83,11 @@ function toast(msg,fn){
  t.onclick=()=>{t.hidden=true;fn?.()};timer=setTimeout(()=>t.hidden=true,fn?5500:3100)
 }
 function save(){try{if(readOnly)throw Error();localStorage.setItem(storageKey,JSON.stringify(state))}catch{toast('Не удалось сохранить доску. Экспортируйте записи.')}}
-function changed(){clearTimeout(saver);saver=setTimeout(save,300);paint()}
+function saveWhenIdle(){
+ if(drag){saver=setTimeout(saveWhenIdle,300);return}
+ save()
+}
+function changed(){clearTimeout(saver);saver=setTimeout(saveWhenIdle,300);paint()}
 window.onbeforeunload=save
 function snapshot(){undo.push(board.ss.slice());if(undo.length>90)undo.shift();redo=[]}
 function historyMove(from,to){
@@ -116,12 +133,11 @@ function paint(){
  g.restore()
  if(anim){if(progress<1)requestAnimationFrame(paint);else anim=null}
  $('action').hidden=true
- if(sel.length||drag?.tool==='select'){
-   let b=drag?.tool==='select'?box([drag.s]):box(sel)
+ if(sel.length){
+   let b=box(sel)
    const pad=drag?0:16,l=b.l*z+x-pad,t=b.t*z+y-pad,w=b.w*z+2*pad,h=b.h*z+2*pad
    g.save();g.beginPath();g.strokeStyle=css('accent');g.fillStyle=css('tint');g.setLineDash([6,5]);g.lineWidth=1.25
-   if(drag?.tool==='select'&&isLoop(drag.s.p,b)){for(let [u,v] of drag.s.p)g.lineTo(u*z+x,v*z+y);g.closePath()}
-   else g.roundRect(l,t,w,h,10)
+   g.roundRect(l,t,w,h,10)
    g.globalAlpha=.35;g.fill();g.globalAlpha=.9;g.stroke();g.restore()
    if(!drag&&t+h>0&&l+w>0&&l<W&&t<H){
      let a=$('action');a.hidden=false
@@ -134,13 +150,14 @@ function paint(){
  }
  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length
  $('zoom').textContent=Math.round(z*100)+'%'
- $('solveNow').hidden=!state.manual
- $('hint').hidden=state.manual
+ $('solveNow').hidden=!board.manual
+ $('hint').hidden=board.manual
  $('hint').textContent=tool==='select'?'Обведите пример или выделите его рамкой':!ss.length?'Напишите пример и поставьте знак =':''
 }
 function resize(){
  W=paper.clientWidth;H=paper.clientHeight;ratio=Math.min(2,devicePixelRatio)
- canvas.width=W*ratio;canvas.height=H*ratio;paint()
+ canvas.width=marquee.width=W*ratio;canvas.height=marquee.height=H*ratio;paint()
+ if(drag?.tool==='select')scheduleMarquee()
 }
 function fit(){
  let b=box(board.ss)
@@ -205,7 +222,7 @@ function unlink(groups){
  board.ss=board.ss.filter(s=>!s.output||!groups.has(s.group)).map(s=>groups.has(s.group)?{p:s.p,w:s.w,color:s.color}:s)
 }
 function answer(input,raw,animate=true){
- const {answer,equation,inequality}=solve(raw)
+ const {answer,equation,inequality,period}=solve(raw)
  let b=box(input),group=++gid,groups=new Set(input.map(s=>s.group).filter(Boolean))
  let keep=board.ss.filter(s=>!input.includes(s))
  board.ss=keep;unlink(groups)
@@ -219,13 +236,13 @@ function answer(input,raw,animate=true){
  if(!equation&&!raw.trim().endsWith('='))display='= '+answer
  if(equation){
    x=b.l;y=b.b+Math.max(h*.51,14/board.z)
-   if(inequality){
+   if(inequality||period){
      const preview=write(display,0,0,h)
      h*=Math.min(.88,Math.max(b.w,h*6)/Math.max(1,box(preview).w))
      h=Math.max(14/board.z,h)
    }
    const roots=answer.match(/^x = (.+), (.+)$/)
-   if(roots)display='x₁ = '+roots[1]+', x₂ = '+roots[2]
+   if(roots&&!period)display='x₁ = '+roots[1]+', x₂ = '+roots[2]
  }
  let glyphs=write(display,x,y,h,1,input[0].w,true)
  if(/^-?\d+\/\d+$/.test(display)&&raw.includes(')/(')){
@@ -238,7 +255,7 @@ function answer(input,raw,animate=true){
  if(!result.length)throw Error('Не удалось вывести ответ')
  if(!equation&&animate&&box(result).r*board.z+board.x>W-12)result=result.map(s=>({...s,p:s.p.map(([u,v])=>[u-x+b.l,v-y+b.b+h*.7])}))
  board.ss.push(...linked,...result)
- if(inequality&&W>0&&box(result).r*board.z+board.x>W-12){
+ if((inequality||period)&&W>0&&box(result).r*board.z+board.x>W-12){
    board.x=Math.max(16-b.l*board.z,W-16-box(result).r*board.z)
  }
  if(equation&&animate&&H>0){
@@ -251,7 +268,7 @@ function answer(input,raw,animate=true){
 function cancelPending(){clearTimeout(delay);recognitionTicket++}
 function queueAnswer(s){
  cancelPending()
- if(state.manual)return
+ if(board.manual)return
  delay=setTimeout(()=>auto(s),state.wait)
 }
 $('solveNow').onclick=async()=>{
@@ -276,7 +293,7 @@ $('solveNow').onclick=async()=>{
  }catch(err){if(valid())editor(input,raw||expression(input))}
 }
 async function auto(s){
- if(state.manual||!board.ss.includes(s)||drag)return
+ if(board.manual||!board.ss.includes(s)||drag)return
  const row=InkLines.row(board.ss,s)
  if(!row.length)return
  const ticket=++recognitionTicket,current=board
@@ -317,7 +334,79 @@ function erase(point){
  }
 }
 function point(e){return [(e.offsetX-board.x)/board.z,(e.offsetY-board.y)/board.z]}
-function isLoop(path,a){return path.length>5&&Math.hypot(path[0][0]-path.at(-1)[0],path[0][1]-path.at(-1)[1])<Math.max(a.w,a.h)*.55}
+// Keep selection feedback off the ink layer. Dragging back shrinks the
+// rectangle, even when earlier samples lie farther from the starting point.
+const marquee=$('marquee'),overlay=marquee.getContext('2d')
+let marqueeFrame=0
+// A rectangular drag uses the start and current tip. An ordinary lasso
+// keeps its concave shape. Once a loop is traced again, merge the laps
+// into a single outer boundary for BOTH the preview and the hit test.
+function outerBoundary(points){
+ const sorted=points.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+ function half(vertices){
+   const out=[]
+   for(const p of vertices){
+     while(out.length>=2){
+       const a=out.at(-2),b=out.at(-1)
+       if((b[0]-a[0])*(p[1]-a[1])>(b[1]-a[1])*(p[0]-a[0]))break
+       out.pop()
+     }
+     out.push(p)
+   }
+   return out.slice(0,-1)
+ }
+ return half(sorted).concat(half(sorted.reverse()))
+}
+function selectionBounds(path,gesture={}){
+ const ends=[path[0],path.at(-1)],bounds=box([path])
+ const size=Math.max(bounds.w,bounds.h)
+ const dist=Math.hypot(ends[0][0]-ends[1][0],ends[0][1]-ends[1][1])
+ if(!gesture.repeated&&path.length>5&&bounds.w*bounds.h>0){
+   let area=0,turn=0
+   for(let i=0;i<path.length;i++){
+     const [a,b]=path[i],[u,v]=path[(i+1)%path.length]
+     area+=a*v-u*b
+     if(i+1<path.length){
+       const ax=a-bounds.x,ay=b-bounds.y,bx=u-bounds.x,by=v-bounds.y
+       turn+=Math.atan2(ax*by-ay*bx,ax*bx+ay*by)
+     }
+   }
+   if(Math.abs(area)>bounds.w*bounds.h*.48){
+     if(dist<size*.6||Math.abs(turn)>Math.PI*1.6)gesture.loop=true
+     if(Math.abs(turn)>Math.PI*2.01)gesture.repeated=true
+   }
+ }
+ if(!gesture.loop)return {loop:false,b:box([ends]),path:ends}
+ if(dist<size*.12)gesture.closed=true
+ if(gesture.closed&&dist>size*.15)gesture.repeated=true
+ if(gesture.repeated){
+   // Compact each additional sweep to the current hull, retaining the tip.
+   const outline=outerBoundary(path)
+   path.splice(1,path.length-1,...outline,ends[1])
+   return {loop:true,b:bounds,path:outline}
+ }
+ return {loop:true,b:bounds,path}
+}
+function clearMarquee(){
+ cancelAnimationFrame(marqueeFrame);marqueeFrame=0
+ overlay.resetTransform();overlay.clearRect(0,0,marquee.width,marquee.height)
+}
+function scheduleMarquee(){
+ if(marqueeFrame)return
+ marqueeFrame=requestAnimationFrame(()=>{
+   marqueeFrame=0
+   if(drag?.tool!=='select')return
+   const g=overlay,{x,y,z}=board,{loop,b,path}=selectionBounds(drag.s.p,drag.s)
+   g.resetTransform();g.clearRect(0,0,marquee.width,marquee.height);g.setTransform(ratio,0,0,ratio,0,0)
+   g.strokeStyle=drag.accent;g.fillStyle=drag.tint;g.lineWidth=1.5;g.setLineDash([6,5])
+   g.beginPath()
+   if(loop){
+     for(const [u,v] of path)g.lineTo(u*z+x,v*z+y)
+     g.closePath()
+   }else g.roundRect(b.l*z+x,b.t*z+y,b.w*z,b.h*z,8)
+   g.fill("evenodd");g.stroke()
+ })
+}
 function contains(p,path){
  let c=false,[x,y]=p
  for(let i=0,j=path.length-1;i<path.length;j=i++){
@@ -329,15 +418,18 @@ function contains(p,path){
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
  if(drag)return
+ if(document.activeElement===$('autoSolve')||document.activeElement?.closest('.rangePicker'))document.activeElement.blur()
  $('toast').hidden=true
  const p=point(e),t=e.button===1||space?'hand':e.button===2?'eraser':tool
  if(t!=='hand'){
-   let hit=board.ss.find(s=>s.output&&s.p.some(([u,v])=>Math.hypot(p[0]-u,p[1]-v)<12/board.z))
+   let hit=t==='pen'&&board.ss.find(s=>s.output&&s.p.some(([u,v])=>Math.hypot(p[0]-u,p[1]-v)<12/board.z))
    if(hit&&t==='pen'){sel=InkLines.withPowers(cleanInput(board.ss),board.ss.filter(s=>s.group===hit.group&&!s.output));paint();$('edit').click();return}
-   cancelPending();deselect(false)
+   cancelPending();if(t==='select')anim=null
+   if(sel.length)deselect(false)
  }
  canvas.setPointerCapture(e.pointerId)
  drag={tool:t,start:[e.offsetX-board.x,e.offsetY-board.y],s:{p:[p],w:width,color},id:e.pointerId}
+ if(t==='select'){drag.accent=css('accent');drag.tint=css('tint');return}
  if(t==='eraser')erase(p);paint()
 }
 canvas.onpointermove=e=>{
@@ -346,7 +438,13 @@ canvas.onpointermove=e=>{
  else if(drag.tool==='eraser')erase(point(e))
  else{
    let p=point(e),l=drag.s.p.at(-1)
-   if(Math.hypot(p[0]-l[0],p[1]-l[1])*board.z>1.3)drag.s.p.push(p)
+   if((drag.tool==='select'&&e.type==='pointerup')||Math.hypot(p[0]-l[0],p[1]-l[1])*board.z>1.3)drag.s.p.push(p)
+   if(drag.tool==='select'){
+     // Check closure on input samples even when multiple events share a frame.
+     const path=drag.s.p
+     if(path.length>5&&!drag.s.closed&&Math.hypot(path[0][0]-p[0],path[0][1]-p[1])*board.z<12)selectionBounds(path,drag.s)
+     return scheduleMarquee()
+   }
  }
  paint()
 }
@@ -363,14 +461,20 @@ canvas.onpointerup=e=>{
    queueAnswer(s)
  }
  if(t==='select'){
-   let a=box([s]),path=s.p
-   let loop=isLoop(path,a)
+   clearMarquee()
+   const {path,b:a,loop}=selectionBounds(s.p,s)
    sel=cleanInput(board.ss).filter(v=>{let b=box([v]);return loop?contains([b.x,b.y],path):b.x>=a.l&&b.x<=a.r&&b.y>=a.t&&b.y<=a.b})
    if(!sel.length)toast('Обведите штрихи примера целиком')
+   return paint()
  }
  changed()
 }
-canvas.onpointercancel=()=>{drag=null;paint()}
+function cancelDrag(){
+ if(!drag)return
+ if(drag.tool==='select')clearMarquee()
+ drag=null;paint()
+}
+canvas.onpointercancel=canvas.onlostpointercapture=cancelDrag
 $('delete').onclick=()=>{if(!sel.length)return;snapshot();board.ss=board.ss.filter(s=>!sel.includes(s));unlink(new Set(sel.map(v=>v.group).filter(Boolean)));deselect();changed()}
 const dlg=$('dialog'),inside=$('inside')
 dlg.addEventListener('close',()=>{for(const input of inside.querySelectorAll('input[type=password]'))input.value=''})
@@ -408,6 +512,7 @@ $('size').onclick=()=>menu($('size'),...[1.5,3,5,8,12].map(v=>{
  let bar=el('span');bar.style.cssText='height:'+v+'px;width:52px;border-radius:8px;background:var(--ink)';b.prepend(bar);return b
 }))
 function newNote(i){
+ cancelDrag();anim=null
  $('toast').hidden=true;cancelPending();deselect();undo=[];redo=[]
  if(i===undefined)i=state.notes.push(blank('Доска '+state.notes.length))-1
  state.current=i;board=state.notes[i];theme();selectTool('pen');changed()
@@ -456,6 +561,9 @@ function formula(s,cls='eq'){
  return node
 }
 function tex(raw){
+ raw=raw.replace(/²/g,'^2').replace(/\^\(\s*(sin|cos)\^2\s*\(?x\)?\s*\)/g,'^{$1^2 x}')
+   .replace(/\^\(([-+0-9x.^*/ ]+)\)/g,'^{$1}')
+   .replace(/(?:sqrt|√)\(([^()]+)\)/g,'sqrt{$1}')
  return raw.replace(/([₀-₉])(?=\d)/g,'$1 ').replace(/[₀-₉]/g,n=>n.charCodeAt(0)-8320).replace(/=\s*$/,'').replace(/log_?(\d+[.,]\d+)/g,'log_($1)').replace(/<=|≤/g,'\\le ').replace(/>=|≥/g,'\\ge ').replace(/(?:пи|pi|π)/gi,'\\pi ').replace(/(sin|cos|tan|ln)/g,'\\$1 ').replace(/log_?\(([\d./]+)\)(?=\s*[(x])/g,'\\log_{$1} ').replace(/log_?(\d+)/g,'\\log_{$1} ').replace(/sqrt/g,'\\sqrt').replace(/²/g,'^2').replace(/³/g,'^3').replace(/\*/g,' \\cdot ').replace(/\((\d+)\)\/\((\d+)\)/g,'\\frac{$1}{$2}')
 }
 function reveal(title){
@@ -483,6 +591,21 @@ function numberLine({points,nodes}){
  })
  wrap.append(c);return wrap
 }
+function segmentPicker(r){
+ const region=el('div','rangePicker'),fields=el('div','rangeFields')
+ const left=field('От','0'),right=field('До','2π'),out=el('p','')
+ fields.append(left,right)
+ const update=()=>{
+   try{
+     const roots=MathInk.inSegment(r,left.input.value,right.input.value)
+     out.className='';out.textContent=roots.length?roots.join('   ·   '):'На отрезке нет корней'
+   }catch(e){out.className='error';out.textContent=e.message}
+ }
+ left.input.oninput=right.input.oninput=update
+ region.append(el('h3','','Корни на отрезке'),fields,out)
+ update()
+ return region
+}
 function showSteps(raw=expression(sel)){
  let r
  try{r=solve(raw)}catch(e){editor(sel,raw);return}
@@ -499,6 +622,7 @@ function showSteps(raw=expression(sel)){
  res.append(el('h3','','Ответ'),formula(r.tex||((r.steps.at(-1)?.[0]==='Записываем ответ')?r.steps.at(-1)[1]:r.answer==='∅'?'\\varnothing':r.answer==='ℝ'?'\\mathbb R':r.answer.replace(/^(-?\d+)\/(\d+)$/,'\\frac{$1}{$2}'))))
  if(r.axis)res.append(numberLine(r.axis))
  d.append(res)
+ if(r.period)d.append(segmentPicker(r))
  const current=sel.slice()
  $('panelButtons').append(btn('Проверить формулу','pencil',()=>{if(current.every(s=>board.ss.includes(s)))editor(current,r.source);else closePanel()}))
  if(!current.every(s=>s.group&&s.raw===r.source))$('panelButtons').prepend(btn('Дописать ответ','pen-line',()=>{if(!current.every(s=>board.ss.includes(s)))return closePanel();snapshot();sel=answer(current,r.source);showSteps();changed()}))
@@ -555,14 +679,14 @@ function settings(){
  const timing=el('label','','Ответ на доске'),selectTiming=el('select')
  selectTiming.id='timing'
  for(const [ms,title] of [[900,'Через 0,9 с'],[1800,'Через 1,8 с'],[3000,'Через 3 с'],[5000,'Через 5 с'],[0,'Вручную · кнопка «Решить» или Enter']])selectTiming.add(new Option(title,String(ms)))
- selectTiming.value=String(state.manual?0:state.wait)
- timing.append(selectTiming,el('p','','Пауза начинается заново после каждого штриха.'))
+ selectTiming.value=String(board.manual?0:state.wait)
+ timing.append(selectTiming,el('p','','Ручной режим сохраняется для этой доски. Длительность паузы общая для всех досок.'))
  modal('Настройки',t,timing,m,model,list,status,keys,info,err,btn('Сохранить','check',async()=>{
    try{
      if(mode.value==='cloud'&&cloud.input.value&&bridge)await bridge.key(cloud.input.value.trim())
      cancelPending()
-     state.manual=selectTiming.value==='0'
-     if(!state.manual)state.wait=Number(selectTiming.value)
+     board.manual=selectTiming.value==='0'
+     if(!board.manual)state.wait=Number(selectTiming.value)
      state.light=themeSwitch.value==='light';state.mode=mode.value;state.model=model.input.value.trim()||'qwen3-vl:4b'
      theme();changed();dlg.close()
    }catch(e){err.textContent=e.message}
@@ -610,15 +734,17 @@ $('ai').onclick=async()=>{
  },'primary'))
 }
 $('help').onclick=()=>modal('Как пользоваться',
- el('p','','Пишите знаки раздельно. Закончите пример знаком = и сделайте паузу. В настройках можно изменить паузу или включить ручной режим «Решить». Для логарифма пишите log2 8 = с пробелом перед 8. Уравнение завершите правой частью, например x² − 5x + 6 = 0.'),
+ el('p','','Тумблер «Авторешение» действует только на текущей доске. Пишите знаки раздельно. Закончите пример знаком = и сделайте паузу. В настройках можно изменить паузу или включить ручной режим «Решить». Для логарифма пишите log2 8 = с пробелом перед 8. Уравнение завершите правой частью, например x² − 5x + 6 = 0.'),
  el('p','','Запишите sin π/6, cos 45° или неравенство без знака = в конце. Например, x² − 9 ≥ 0 или log₂(x − 1) ≤ 3. Для дробного основания введите log_(1/2)(x) > 2.'),
+ el('p','','Для уравнений с sin x или cos x в разделе «По шагам» можно выбрать отрезок. Вводите границы в радианах, например −π и 2π.'),
  el('p','','Клик по ответу открывает формулу для исправления. Можно также выделить пример и нажать карандаш. Круговая стрелка запускает повторное распознавание выделения.'),
  el('p','','Обведите пример лассо или протяните рамку по диагонали. «По шагам» работает без ИИ. Для сложных задач нажмите «Разобрать с ИИ».'),
  el('p','','B — кисть, E — ластик, S — выделение, T — формула. Правая кнопка стирает штрих, пробел и перетаскивание двигают доску. Масштаб меняется колесом.'),
- el('p','','InkMath 0.4 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
+ el('p','','InkMath 0.5 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
 window.onkeydown=e=>{
  if(dlg.open||e.target.tagName==='INPUT')return
- if(e.code==='Escape'){pop.hidden=true;deselect();selectTool('pen');return}
+ if(e.target===$('autoSolve')&&(e.code==='Space'||e.code==='Enter'))return
+ if(e.code==='Escape'){cancelDrag();pop.hidden=true;deselect();selectTool('pen');return}
  if(drag)return
  const k=e.code
  if(e.ctrlKey||e.metaKey){
@@ -629,13 +755,13 @@ window.onkeydown=e=>{
  }
  if(k==='Space'){e.preventDefault();space=true;selectTool(tool)}
  if(k==='Delete'||k==='Backspace')$('delete').click()
- if(k==='Enter'&&state.manual){e.preventDefault();$('solveNow').click();return}
+ if(k==='Enter'&&board.manual){e.preventDefault();$('solveNow').click();return}
  if(k==='KeyT')editor()
  const t={KeyB:'pen',KeyE:'eraser',KeyS:'select',KeyH:'hand'}[k]
  if(t){deselect();selectTool(t)}
 }
 window.onkeyup=e=>{if(e.code==='Space'){space=false;selectTool(tool)}}
-window.onblur=()=>{space=false;selectTool(tool)}
+window.onblur=()=>{cancelDrag();space=false;selectTool(tool)}
 function demo(){
  const a=write('log₂ 8 =',0,0,42,0,3.2)
  const frac=(x,n,d)=>[...write(n,x+10,103,30),{p:[[x,144],[x+44,143]],w:3,color:0},...write(d,x+10,154,30)]

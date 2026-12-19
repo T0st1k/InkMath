@@ -90,3 +90,16 @@ label.row{justify-content:flex-start}
 @media(max-width:1110px){#tools{gap:0}#tools button{min-width:32px;width:32px;height:36px}#tools em{margin:0 3px}}
 
 .axis{overflow-x:auto;scrollbar-width:thin}
+
+#marquee{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#autoSolve{font-size:13px;gap:10px}
+#autoSolve span{border-radius:20px;padding:3px;width:32px;height:18px;background:var(--sub);transition:background .15s}
+#autoSolve span::before{content:"";display:block;width:12px;height:12px;border-radius:50%;background:var(--panel);transition:transform .15s}
+#autoSolve[aria-checked=true]{color:var(--ink)}
+#autoSolve[aria-checked=true] span{background:var(--accent)}
+#autoSolve[aria-checked=true] span::before{transform:translateX(14px)}
+@media(max-width:980px){#name{max-width:14vw}header{padding:0 10px}}
+
+.rangePicker{border-top:1px solid var(--line);padding:16px 0}
+.rangeFields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.rangePicker p:not(.error){color:var(--accent);line-height:1.75}

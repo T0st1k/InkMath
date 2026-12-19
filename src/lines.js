@@ -61,6 +61,26 @@ const InkLines=(()=>{
    const all=list.map(a=>a.s)
    return withPowers(all,all.filter(s=>items.has(s)))
  }
+ // A connected superscript can be wider than its base, and contain a
+ // second level (e.g. the square in sin²x). Bridge the gap through the
+ // high strokes only if the cluster is anchored to a digit on the line.
+ function exponentClusters(list,eq,unit){
+   const links=[]
+   const raised=list.filter(a=>a.y<eq.y-unit*.36&&a.y>eq.y-2.25*unit&&a.h<unit*1.14).sort((a,b)=>a.l-b.l)
+   for(const base of list){
+     if(base.h<unit*.62||base.h>unit*1.65||Math.abs(base.y-eq.y)>unit*.47||base.w>unit*1.5)continue
+     let right=base.r,parts=[]
+     for(const a of raised){
+       if(a.l>right+.63*unit)break
+       if(a.r<=base.r||a.l<base.r-.34*unit||a.b>base.y+.12*unit||a.y<base.t-1.42*unit)continue
+       if(!parts.length&&(a.t<base.t-1.22*unit||a.b<base.t-.52*unit))continue
+       if(a.r>base.r+4.4*unit)break
+       parts.push(a);right=Math.max(right,a.r)
+     }
+     if(parts.length>=2&&right-base.r>.8*unit)links.push({...base,r:right,parts})
+   }
+   return links
+ }
  function row(all,last){
    const src=all.filter(s=>!s.output&&!s.group)
    if(!src.includes(last))return []
@@ -76,12 +96,15 @@ const InkLines=(()=>{
    if(near.length)unit=Math.max(eq.w*.95,Math.min(unit*2.7,near[0].h))
    if(list.some(v=>horizontal(v)&&v.w>unit*1.35&&Math.abs(v.y-eq.y)<unit*.45&&Math.abs(v.x-eq.x)<4*unit))unit*=1.68
    let candidates=list.filter(a=>a.b>=eq.y-unit*1.12&&a.t<=eq.y+unit*1.12&&a.y>eq.y-unit*1.10&&a.y<eq.y+unit*.97&&a.h<unit*3.1)
+   const around=list.filter(v=>Math.abs(v.y-eq.y)<2.4*unit&&Math.abs(v.x-eq.x)<42*unit)
+   if(around.length<=320)candidates.push(...exponentClusters(around,eq,unit))
    let left=eq.x-eq.w*.5,right=eq.x+eq.w*.5,items=new Set(eq.parts)
    for(let n=0;n<60;n++){
      let prev=items.size
      for(const a of candidates){
-       if(items.has(a.s)||a.r<left-.93*unit||a.l>right+.93*unit)continue
+       if((!a.parts&&items.has(a.s))||a.r<left-.93*unit||a.l>right+.93*unit)continue
        if(a.h<unit*.18&&Math.abs(a.y-eq.y)>unit*.80&&a.y>eq.y)continue
+       for(const v of a.parts||[])items.add(v.s)
        items.add(a.s);left=Math.min(left,a.l);right=Math.max(right,a.r)
      }
      if(items.size===prev)break

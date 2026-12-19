@@ -33,7 +33,11 @@ async function check(){
    const paths=[...write(name,0,120,41),...write(num,150,90,35),{p:[[142,136],[221,136]]},...write('6',166,145,35),...write(end,246,116,41)]
    await checkInk(paths,solve(name+'('+num+'/6)').answer)
  }
- console.log(21+fixtures.length+8,'synthetic OCR rows passed')
+ const more=['sin x=1/2','2sin²x-3sin x+1=0','2cos² x-1=0','cos2x+cos x=0','sin(2x)=1']
+ for(const raw of more)await checkInk(write(raw,0,20,45),solve(raw).answer)
+ await checkInk([{p:[[0,43],[10,46],[19,70],[34,10],[163,10]]},...write('x+2',38,20,45),...write('=x',185,25,42)],'{2}')
+ await checkInk([...write('4',0,40,44),...write('x',36,10,32),...write('-5*2',75,40,44),...write('x',237,10,32),...write('+4≤0',270,40,44)],'[0; 2]')
+ console.log(21+fixtures.length+8+more.length+2,'synthetic OCR rows passed')
 }
 check().catch(e=>{console.error(e.message);process.exitCode=1})
 

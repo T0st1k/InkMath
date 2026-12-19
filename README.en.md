@@ -4,12 +4,18 @@
   A desktop math board with offline handwriting recognition and step-by-step solutions.</p>
   <p><a href="README.md">Русский</a>　·　<a href="BUILD.md">Build</a>　·　<a href="https://github.com/T0st1k/InkMath/issues">Issues</a></p>
   <img src="docs/board.png" width="100%" alt="InkMath showing a logarithm, fractions and a quadratic equation with a worked solution">
-  <p><sub>Version 0.4　 /　Russian interface　 /　Noncommercial use</sub></p>
+  <p><sub>Version 0.5　 /　Russian interface　 /　Noncommercial use</sub></p>
 </div>
 
 ## Download
 
-[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.4.0/InkMath-0.4-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.4.0/InkMath-0.4-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.4.0/SHA256SUMS.txt)
+[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.5.0/InkMath-0.5-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.5.0/InkMath-0.5-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.0/SHA256SUMS.txt)
+
+## New in 0.5
+
+Repeated lasso passes use a single outer boundary. Positive constant bases now accept linear and quadratic exponents.
+
+The **Авторешение** switch in the header is saved per board. New boards start in automatic mode. Selection previews use a separate canvas. Version 0.5 adds selected radical inequalities, trigonometric and exponential equations, and closed-interval filtering for periodic solutions. Try sin x = 1/2 on [0, 2π].
 
 Extract the entire archive and open InkMath. These are test builds. The Windows executable is unsigned and the Mac app is not notarized by Apple.
 
@@ -23,7 +29,7 @@ Click an answer to correct a misread symbol. In **Настройки → Отв�
 
 The solver handles arithmetic, powers, logs, trigonometry and linear or quadratic equations in one variable over the reals. Angles default to radians. Check the transcription before relying on an answer.
 
-## New in 0.4
+## More features
 
 Try **sin π/6**, **cos π/4** or **log₂(x − 1) ≤ 3**. The answers are 1/2, √2/2 and (1; 9] respectively. Inequalities and complete trig expressions work without a trailing equals sign. Select a line and press **По шагам** for steps and a schematic number line with open and closed endpoints.
 

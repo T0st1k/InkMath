@@ -1,4 +1,4 @@
-# Build InkMath 0.4
+# Build InkMath 0.5
 
 Use Node.js 24 and npm. From the project root run
 
