@@ -89,10 +89,97 @@ function saveWhenIdle(){
 }
 function changed(){clearTimeout(saver);saver=setTimeout(saveWhenIdle,300);paint()}
 window.onbeforeunload=save
-function snapshot(){undo.push(board.ss.slice());if(undo.length>90)undo.shift();redo=[]}
+// Keep bitmap bytes out of localStorage and out of recognition requests.
+const bitmaps=new Map()
+let database
+function imagesDB(){
+ return database??=new Promise((resolve,reject)=>{
+   const req=indexedDB.open('inkmath-images',1)
+   req.onupgradeneeded=()=>req.result.createObjectStore('pictures')
+   req.onsuccess=()=>resolve(req.result)
+   req.onerror=()=>reject(req.error)
+ })
+}
+async function pictureStore(action){
+ const db=await imagesDB()
+ return new Promise((resolve,reject)=>{
+   const tx=db.transaction('pictures','readwrite')
+   const request=action(tx.objectStore('pictures'))
+   tx.oncomplete=()=>resolve(request?.result)
+   tx.onabort=()=>reject(tx.error)
+ })
+}
+// Only collect unreferenced blobs on a normal launch, before new pastes or undo.
+if(!recovered&&!localStorage.getItem(storageKey+'-recovery')){
+ const keep=new Set(state.notes.flatMap(n=>(n.pictures||[]).map(pic=>pic.id)))
+ pictureStore(store=>{
+   store.openKeyCursor().onsuccess=e=>{
+     const cursor=e.target.result
+     if(!cursor)return
+     if(!keep.has(cursor.key))store.delete(cursor.key)
+     cursor.continue()
+   }
+ }).catch(()=>{})
+}
+function pictures(){return board.pictures||[]}
+function contents(){return [...pictures(),...board.ss]}
+async function loadPictures(){
+ const current=board
+ for(const pic of pictures()){
+   if(current!==board)return
+   if(bitmaps.has(pic.id))continue
+   try{
+     const blob=await pictureStore(store=>store.get(pic.id))
+     const image=await createImageBitmap(blob)
+     if(current!==board){image.close();return}
+     bitmaps.set(pic.id,image);paint()
+   }catch{toast('Не удалось открыть изображение')}
+ }
+}
+function drawPictures(g){
+ for(const pic of pictures()){
+   const image=bitmaps.get(pic.id),[[x,y],[r,b]]=pic.p
+   if(image)g.drawImage(image,x,y,r-x,b-y)
+ }
+}
+function removePicture(pic){
+ snapshot()
+ board.pictures=pictures().filter(v=>v!==pic)
+ changed()
+}
+window.addEventListener('paste',async e=>{
+ if(dlg.open||drag||e.target.closest?.('input,textarea,[contenteditable]'))return
+ const file=Array.from(e.clipboardData?.files||[]).find(f=>/^image\/(png|jpeg|webp|bmp|gif)$/.test(f.type))
+ if(!file)return
+ e.preventDefault()
+ if(readOnly||file.size>32*1024*1024)return toast('Не удалось вставить изображение. Максимум 32 МБ.')
+ const current=board
+ let image
+ try{
+   image=await createImageBitmap(file)
+   if(image.width*image.height>24000000||Math.max(image.width,image.height)>16384){
+     image.close();return toast('Слишком большое изображение. Вставьте фрагмент.')
+   }
+   const id=crypto.randomUUID()
+   await pictureStore(store=>store.add(file.slice(0,file.size,file.type),id))
+   if(current!==board||drag||dlg.open){
+     image.close();await pictureStore(store=>store.delete(id));return
+   }
+   const scale=Math.min(1,(W-96)/image.width,(H-200)/image.height)
+   const w=image.width*scale,h=image.height*scale
+   const x=((W-w)/2-board.x)/board.z,y=((H-h)/2-board.y)/board.z
+   cancelPending();deselect();snapshot()
+   bitmaps.set(id,image)
+   board.pictures=[...pictures(),{id,p:[[x,y],[x+w/board.z,y+h/board.z]]}]
+   selectTool('pen');changed();save()
+   toast('Alt + перетаскивание двигает картинку. Alt + правый клик удаляет.')
+ }catch{image?.close();toast('Не удалось вставить изображение')}
+})
+function historyEntry(){return {ss:board.ss.slice(),pictures:pictures()}}
+function snapshot(){undo.push(historyEntry());if(undo.length>90)undo.shift();redo=[]}
 function historyMove(from,to){
  if(!from.length)return
- cancelPending();to.push(board.ss);board.ss=from.pop();deselect();changed()
+ cancelPending();to.push(historyEntry());Object.assign(board,from.pop());deselect();changed()
 }
 $('undo').onclick=()=>historyMove(undo,redo);$('redo').onclick=()=>historyMove(redo,undo)
 function stroke(g,s,progress=1,mono=false){
@@ -127,6 +214,7 @@ function paint(){
    g.fill()
  }
  g.save();g.translate(x,y);g.scale(z,z)
+ drawPictures(g)
  let progress=anim?(performance.now()-anim.start)/anim.ms:1
  for(const s of ss)stroke(g,s,anim&&anim.items.has(s)?progress*anim.items.size-anim.items.get(s):1)
  if(drag?.tool==='pen')stroke(g,drag.s)
@@ -152,7 +240,7 @@ function paint(){
  $('zoom').textContent=Math.round(z*100)+'%'
  $('solveNow').hidden=!board.manual
  $('hint').hidden=board.manual
- $('hint').textContent=tool==='select'?'Обведите пример или выделите его рамкой':!ss.length?'Напишите пример и поставьте знак =':''
+ $('hint').textContent=tool==='select'?'Обведите пример или выделите его рамкой':!ss.length&&!pictures().length?'Напишите пример и поставьте знак =':''
 }
 function resize(){
  W=paper.clientWidth;H=paper.clientHeight;ratio=Math.min(2,devicePixelRatio)
@@ -160,10 +248,10 @@ function resize(){
  if(drag?.tool==='select')scheduleMarquee()
 }
 function fit(){
- let b=box(board.ss)
- board.z=board.ss.length?Math.max(.15,Math.min(1.35,(W-124)/Math.max(1,b.w),(H-246)/Math.max(1,b.h))):1
- board.x=board.ss.length?W/2-b.x*board.z:0
- board.y=board.ss.length?H/2-b.y*board.z-4:0
+ let all=contents(),b=box(all)
+ board.z=all.length?Math.max(.15,Math.min(1.35,(W-124)/Math.max(1,b.w),(H-246)/Math.max(1,b.h))):1
+ board.x=all.length?W/2-b.x*board.z:0
+ board.y=all.length?H/2-b.y*board.z-4:0
  changed()
 }
 function zoom(f,a=W/2,b=H/2){
@@ -421,6 +509,15 @@ canvas.onpointerdown=e=>{
  if(document.activeElement===$('autoSolve')||document.activeElement?.closest('.rangePicker'))document.activeElement.blur()
  $('toast').hidden=true
  const p=point(e),t=e.button===1||space?'hand':e.button===2?'eraser':tool
+ if(e.altKey){
+   const pic=pictures().findLast(({p:[[x,y],[r,b]]})=>p[0]>=x&&p[0]<=r&&p[1]>=y&&p[1]<=b)
+   if(pic){
+     if(e.button===2)return removePicture(pic)
+     canvas.setPointerCapture(e.pointerId)
+     drag={tool:'picture',pic,start:p,id:e.pointerId}
+     return
+   }
+ }
  if(t!=='hand'){
    let hit=t==='pen'&&board.ss.find(s=>s.output&&s.p.some(([u,v])=>Math.hypot(p[0]-u,p[1]-v)<12/board.z))
    if(hit&&t==='pen'){sel=InkLines.withPowers(cleanInput(board.ss),board.ss.filter(s=>s.group===hit.group&&!s.output));paint();$('edit').click();return}
@@ -434,7 +531,11 @@ canvas.onpointerdown=e=>{
 }
 canvas.onpointermove=e=>{
  if(!drag||drag.id!==e.pointerId)return
- if(drag.tool==='hand'){board.x=e.offsetX-drag.start[0];board.y=e.offsetY-drag.start[1]}
+ if(drag.tool==='picture'){
+   if(!drag.moved){snapshot();drag.moved=true}
+   const [x,y]=point(e),{pic,start}=drag
+   board.pictures=pictures().map(v=>v.id===pic.id?{...pic,p:pic.p.map(([a,b])=>[a+x-start[0],b+y-start[1]])}:v)
+ }else if(drag.tool==='hand'){board.x=e.offsetX-drag.start[0];board.y=e.offsetY-drag.start[1]}
  else if(drag.tool==='eraser')erase(point(e))
  else{
    let p=point(e),l=drag.s.p.at(-1)
@@ -515,7 +616,7 @@ function newNote(i){
  cancelDrag();anim=null
  $('toast').hidden=true;cancelPending();deselect();undo=[];redo=[]
  if(i===undefined)i=state.notes.push(blank('Доска '+state.notes.length))-1
- state.current=i;board=state.notes[i];theme();selectTool('pen');changed()
+ bitmaps.clear();state.current=i;board=state.notes[i];loadPictures();theme();selectTool('pen');changed()
 }
 $('new').onclick=()=>newNote()
 $('notes').onclick=()=>menu($('notes'),...state.notes.map((n,j)=>btn(n.name,n===board?'check':'notebook-pen',()=>newNote(j))),el('hr'),btn('Переименовать','pencil',()=>{
@@ -629,10 +730,10 @@ function showSteps(raw=expression(sel)){
 }
 $('steps').onclick=async()=>{const r=await scanSelection();if(r!==null)showSteps(r)}
 function raster(ss,mono=false){
- let b=box(ss),pad=mono?14:40,c=el('canvas'),s=Math.min(mono?3:2,(mono?1536:4600)/(Math.max(b.w,b.h)+2*pad))
+ let b=box(mono?ss:contents()),pad=mono?14:40,c=el('canvas'),s=Math.min(mono?3:2,(mono?1536:4600)/(Math.max(b.w,b.h)+2*pad))
  c.width=Math.ceil((b.w+2*pad)*s);c.height=Math.ceil((b.h+2*pad)*s)
  let g=c.getContext('2d');g.fillStyle=mono?'white':css('bg');g.fillRect(0,0,c.width,c.height)
- g.scale(s,s);g.translate(pad-b.l,pad-b.t);for(const v of ss)stroke(g,v,1,mono)
+ g.scale(s,s);g.translate(pad-b.l,pad-b.t);if(!mono)drawPictures(g);for(const v of ss)stroke(g,v,1,mono)
  return c
 }
 function pdf(c){
@@ -649,7 +750,8 @@ function pdf(c){
  return btoa(s)
 }
 $('export').onclick=()=>menu($('export'),...['png','pdf'].map(kind=>btn('Сохранить '+kind.toUpperCase(),'download',async()=>{
- if(!board.ss.length)return toast('Доска пуста')
+ if(!contents().length)return toast('Доска пуста')
+ if(pictures().some(v=>!bitmaps.has(v.id)))return toast('Дождитесь загрузки картинок')
  try{
    let c=raster(board.ss),data=kind==='pdf'?pdf(c):c.toDataURL().split(',')[1]
    if(bridge){if(await bridge.save({kind,data}))toast('Файл сохранён')}
@@ -739,8 +841,9 @@ $('help').onclick=()=>modal('Как пользоваться',
  el('p','','Для уравнений с sin x или cos x в разделе «По шагам» можно выбрать отрезок. Вводите границы в радианах, например −π и 2π.'),
  el('p','','Клик по ответу открывает формулу для исправления. Можно также выделить пример и нажать карандаш. Круговая стрелка запускает повторное распознавание выделения.'),
  el('p','','Обведите пример лассо или протяните рамку по диагонали. «По шагам» работает без ИИ. Для сложных задач нажмите «Разобрать с ИИ».'),
+ el('p','','Ctrl+V или ⌘V вставляет картинку под штрихи. С Alt (⌥) перетащите её или нажмите правой кнопкой для удаления.'),
  el('p','','B — кисть, E — ластик, S — выделение, T — формула. Правая кнопка стирает штрих, пробел и перетаскивание двигают доску. Масштаб меняется колесом.'),
- el('p','','InkMath 0.5 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
+ el('p','','InkMath 0.5.1 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
 window.onkeydown=e=>{
  if(dlg.open||e.target.tagName==='INPUT')return
  if(e.target===$('autoSolve')&&(e.code==='Space'||e.code==='Enter'))return
@@ -770,7 +873,7 @@ function demo(){
  answer(a,'log2 8=',false);answer(b,'(3)/(4)+(1)/(2)=',false);sel=answer(c,'x^2-5x+6=0',false)
  showSteps();fit()
 }
-theme();resize();selectTool('pen')
+theme();resize();loadPictures();selectTool('pen')
 if(first&&!recovered)demo()
 if(recovered)modal('Не удалось открыть прежние доски',el('p','',readOnly?'Автосохранение отключено. Исходные данные сохранены. Экспортируйте новые записи вручную.':'Исходные данные оставлены без изменений. Новые записи сохраняются отдельно.'),btn('Понятно','check',()=>dlg.close(),'primary'))
 new ResizeObserver(resize).observe(paper)

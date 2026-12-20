@@ -1,3 +1,4 @@
+import {brandWindows} from './win-icon.mjs'
 import {downloadArtifact} from '@electron/get'
 import {createPackage} from '@electron/asar'
 import {execFileSync} from 'node:child_process'
@@ -12,7 +13,8 @@ mkdirSync(target,{recursive:true})
 if(process.platform==='win32'){
  execFileSync('tar.exe',['-xf',input,'-C',target])
 }else execFileSync('unzip',['-q',input,'-d',target])
-renameSync(join(target,'electron.exe'),join(target,'InkMath.exe'))
+renameSync(join(target,'electron.exe'),resolve('dist/electron.exe'))
+brandWindows(resolve('dist/electron.exe'),join(target,'InkMath.exe'))
 renameSync(join(target,'resources/default_app.asar'),resolve('dist/default_app.asar'))
 await createPackage(resolve('src'),join(target,'resources/app.asar'))
 copyFileSync('README.txt',join(target,'README.txt'))

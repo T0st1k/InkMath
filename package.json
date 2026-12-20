@@ -1,6 +1,6 @@
 {
   "name": "inkmath",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "scripts": {
     "assets": "node assets.mjs",
@@ -14,6 +14,8 @@
     "@fontsource/caveat": "5.3.1",
     "katex": "0.19.1",
     "lucide-static": "1.94.0",
-    "onnxruntime-web": "1.31.1"
+    "onnxruntime-web": "1.31.1",
+    "pe-library": "2.0.3",
+    "resedit": "3.1.1"
   }
 }

@@ -16,7 +16,7 @@ else{
  app.whenReady().then(()=>{
  session.defaultSession.setPermissionRequestHandler((wc,p,cb)=>cb(false))
  session.defaultSession.setPermissionCheckHandler(()=>false)
- win=new BrowserWindow({width:1400,height:910,minWidth:860,minHeight:620,backgroundColor:'#141618',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}})
+ win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1400,height:910,minWidth:860,minHeight:620,backgroundColor:'#141618',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}})
  win.removeMenu()
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',e=>e.preventDefault())

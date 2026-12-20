@@ -1,21 +1,26 @@
 <div align="center">
+  <img src="src/icon.png" width="82" alt="">
   <h1>InkMath</h1>
   <p><strong>Write an equation. See the roots underneath.</strong><br>
   A desktop math board with offline handwriting recognition and step-by-step solutions.</p>
   <p><a href="README.md">Русский</a>　·　<a href="BUILD.md">Build</a>　·　<a href="https://github.com/T0st1k/InkMath/issues">Issues</a></p>
   <img src="docs/board.png" width="100%" alt="InkMath showing a logarithm, fractions and a quadratic equation with a worked solution">
-  <p><sub>Version 0.5　 /　Russian interface　 /　Noncommercial use</sub></p>
+  <p><sub>Version 0.5.1　 /　Russian interface　 /　Noncommercial use</sub></p>
 </div>
 
 ## Download
 
-[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.5.0/InkMath-0.5-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.5.0/InkMath-0.5-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.0/SHA256SUMS.txt)
+[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/InkMath-0.5.1-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/InkMath-0.5.1-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/SHA256SUMS.txt)
 
-## New in 0.5
+## New in 0.5.1
+
+Paste a screenshot with Ctrl+V or ⌘V and draw on top. Hold Alt (⌥) to drag it or right-click to remove it. Images stay on the board and appear in PNG and PDF exports. Recognition uses pen strokes only.
+
+Previously in 0.5
 
 Repeated lasso passes use a single outer boundary. Positive constant bases now accept linear and quadratic exponents.
 
-The **Авторешение** switch in the header is saved per board. New boards start in automatic mode. Selection previews use a separate canvas. Version 0.5 adds selected radical inequalities, trigonometric and exponential equations, and closed-interval filtering for periodic solutions. Try sin x = 1/2 on [0, 2π].
+The **Авторешение** switch in the header is saved per board. New boards start in automatic mode. Selection previews use a separate canvas. Version 0.5.1 adds selected radical inequalities, trigonometric and exponential equations, and closed-interval filtering for periodic solutions. Try sin x = 1/2 on [0, 2π].
 
 Extract the entire archive and open InkMath. These are test builds. The Windows executable is unsigned and the Mac app is not notarized by Apple.
 
