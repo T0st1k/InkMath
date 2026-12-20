@@ -5,17 +5,21 @@
   InkMath допишет ответ на доске и покажет ход решения.</p>
   <p><a href="README.en.md">English</a>　·　<a href="#первый-пример">Как пользоваться</a>　·　<a href="BUILD.md">Сборка</a>　·　<a href="https://github.com/T0st1k/InkMath/issues">Сообщить об ошибке</a></p>
   <img src="docs/board.png" alt="На тёмной доске видны логарифм, сумма дробей и квадратное уравнение. Справа показан расчёт дискриминанта и двух корней." width="100%">
-  <p><sub>InkMath 0.5.1　 /　Интерфейс на русском языке　 /　Для некоммерческого использования</sub></p>
+  <p><sub>InkMath 0.5.2　 /　Интерфейс на русском языке　 /　Для некоммерческого использования</sub></p>
 </div>
 
 ## Скачать
 
-| Платформа | Версия 0.5.1 | Запуск |
+| Платформа | Версия 0.5.2 | Запуск |
 | --- | --- | --- |
-| Windows x64 | [Скачать ZIP](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/InkMath-0.5.1-Windows-x64.zip) | Распакуйте всю папку и откройте `InkMath.exe` |
-| macOS · Apple Silicon | [Скачать ZIP](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/InkMath-0.5.1-macOS-arm64.zip) | Распакуйте архив и откройте `InkMath 0.5.1.app` |
+| Windows x64 | [Скачать ZIP](https://github.com/T0st1k/InkMath/releases/download/v0.5.2/InkMath-0.5.2-Windows-x64.zip) | Распакуйте всю папку и откройте `InkMath.exe` |
+| macOS · Apple Silicon | [Скачать ZIP](https://github.com/T0st1k/InkMath/releases/download/v0.5.2/InkMath-0.5.2-macOS-arm64.zip) | Распакуйте архив и откройте `InkMath 0.5.2.app` |
 
-Это тестовые сборки. Версия для Windows без цифровой подписи, версия для Mac без нотариального заверения Apple. [Контрольные суммы SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/SHA256SUMS.txt)
+Это тестовые сборки. Версия для Windows без цифровой подписи, версия для Mac без нотариального заверения Apple. [Контрольные суммы SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.2/SHA256SUMS.txt)
+
+## Что нового в 0.5.2
+
+Доска плавнее перемещается, а тонкие линии остаются заметными при отдалении. Размер ответа учитывает высоту цифр. Улучшено распознавание длинных показателей степени, исправлены вычисления с дробями и логарифмами.
 
 ## Что нового в 0.5.1
 

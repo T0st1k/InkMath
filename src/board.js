@@ -87,7 +87,7 @@ function saveWhenIdle(){
  if(drag){saver=setTimeout(saveWhenIdle,300);return}
  save()
 }
-function changed(){clearTimeout(saver);saver=setTimeout(saveWhenIdle,300);paint()}
+function changed(defer=false){clearTimeout(saver);saver=setTimeout(saveWhenIdle,300);if(defer)schedulePaint();else paint()}
 window.onbeforeunload=save
 // Keep bitmap bytes out of localStorage and out of recognition requests.
 const bitmaps=new Map()
@@ -182,44 +182,79 @@ function historyMove(from,to){
  cancelPending();to.push(historyEntry());Object.assign(board,from.pop());deselect();changed()
 }
 $('undo').onclick=()=>historyMove(undo,redo);$('redo').onclick=()=>historyMove(redo,undo)
-function stroke(g,s,progress=1,mono=false){
- let p=s.p
- if(!p.length||progress<=0)return
- g.beginPath();g.strokeStyle=mono?'#151515':ink(s.color);g.lineWidth=s.w;g.lineJoin=g.lineCap='round'
- g.moveTo(...p[0])
- if(p.length===1)g.lineTo(p[0][0]+.01,p[0][1])
+// Finished strokes are immutable. Never cache the live pen or partial animation.
+const shapesCache=new WeakMap()
+function strokePath(s,progress){
+ const path=new Path2D(),p=s.p
+ path.moveTo(...p[0])
+ if(p.length===1)path.lineTo(p[0][0]+.01,p[0][1])
  const end=Math.min(p.length-1,progress*(p.length-1))
  for(let i=1;i<=Math.floor(end);i++){
    const [x,y]=p[i],last=p[i-1],next=p[i+1]
-   if(!next)g.lineTo(x,y)
+   if(!next)path.lineTo(x,y)
    else{
      const d=Math.hypot(x-last[0],y-last[1]),f=Math.hypot(x-next[0],y-next[1])
      const radius=s.smooth?Math.max(3,Math.min(d,f)*.48):2.4
      const k=Math.min(.48,radius/(d||1)),m=Math.min(.48,radius/(f||1))
-     g.lineTo(x+(last[0]-x)*k,y+(last[1]-y)*k)
-     g.quadraticCurveTo(x,y,x+(next[0]-x)*m,y+(next[1]-y)*m)
+     path.lineTo(x+(last[0]-x)*k,y+(last[1]-y)*k)
+     path.quadraticCurveTo(x,y,x+(next[0]-x)*m,y+(next[1]-y)*m)
    }
  }
- if(end%1){let i=Math.floor(end),a=p[i],b=p[i+1];g.lineTo(a[0]+(b[0]-a[0])*(end-i),a[1]+(b[1]-a[1])*(end-i))}
- g.stroke()
+ if(end%1){let i=Math.floor(end),a=p[i],b=p[i+1];path.lineTo(a[0]+(b[0]-a[0])*(end-i),a[1]+(b[1]-a[1])*(end-i))}
+ return path
+}
+function stroke(g,s,progress=1,mono=false){
+ if(!s.p.length||progress<=0)return
+ let path
+ if(progress>=1&&s!==drag?.s){
+   let shape=shapesCache.get(s)
+   if(!shape){
+     shape=box([s])
+     shapesCache.set(s,shape)
+   }
+   if(g===ctx){
+     const {x,y,z}=board,pad=s.w*z/2+1
+     if(shape.r*z+x<-pad||shape.l*z+x>W+pad||shape.b*z+y<-pad||shape.t*z+y>H+pad)return
+   }
+   path=shape.path??=strokePath(s,1)
+ }else path=strokePath(s,Math.min(progress,1))
+ g.strokeStyle=mono?'#151515':ink(s.color)
+ // Preserve contrast at overview scales without changing the saved ink or export.
+ g.lineWidth=g===ctx&&board.z<1?Math.max(s.w,1/board.z):s.w
+ g.lineJoin=g.lineCap='round'
+ g.stroke(path)
+}
+let paintFrame=0
+function schedulePaint(){
+ if(!paintFrame)paintFrame=requestAnimationFrame(paint)
+}
+let gridCache
+function drawGrid(g,x,y,z){
+ let gap=z*28
+ while(gap<14)gap*=2
+ const color=css('dot')
+ if(gridCache?.gap!==gap){
+   const path=new Path2D()
+   for(let a=-gap;a<W+gap;a+=gap)for(let b=-gap;b<H+gap;b+=gap){
+     path.moveTo(a+1,b);path.arc(a,b,1,0,Math.PI*2)
+   }
+   gridCache={gap,path}
+ }
+ g.save();g.translate(x%gap,y%gap);g.fillStyle=color;g.fill(gridCache.path);g.restore()
 }
 function paint(){
+ if(paintFrame){cancelAnimationFrame(paintFrame);paintFrame=0}
  if(!W)return
  const {x,y,z,ss}=board,g=ctx
  g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,W,H)
- if(state.grid){
-   let gap=z*28;while(gap<14)gap*=2
-   g.fillStyle=css('dot');g.beginPath()
-   for(let a=x%gap;a<W;a+=gap)for(let b=y%gap;b<H;b+=gap){g.moveTo(a+1,b);g.arc(a,b,1,0,Math.PI*2)}
-   g.fill()
- }
+ if(state.grid)drawGrid(g,x,y,z)
  g.save();g.translate(x,y);g.scale(z,z)
  drawPictures(g)
  let progress=anim?(performance.now()-anim.start)/anim.ms:1
  for(const s of ss)stroke(g,s,anim&&anim.items.has(s)?progress*anim.items.size-anim.items.get(s):1)
  if(drag?.tool==='pen')stroke(g,drag.s)
  g.restore()
- if(anim){if(progress<1)requestAnimationFrame(paint);else anim=null}
+ if(anim){if(progress<1)schedulePaint();else anim=null}
  $('action').hidden=true
  if(sel.length){
    let b=box(sel)
@@ -243,6 +278,7 @@ function paint(){
  $('hint').textContent=tool==='select'?'Обведите пример или выделите его рамкой':!ss.length&&!pictures().length?'Напишите пример и поставьте знак =':''
 }
 function resize(){
+ gridCache=null
  W=paper.clientWidth;H=paper.clientHeight;ratio=Math.min(2,devicePixelRatio)
  canvas.width=marquee.width=W*ratio;canvas.height=marquee.height=H*ratio;paint()
  if(drag?.tool==='select')scheduleMarquee()
@@ -256,7 +292,7 @@ function fit(){
 }
 function zoom(f,a=W/2,b=H/2){
  const z=board.z,k=Math.min(5,Math.max(.15,z*f))/z
- board.x=a+(board.x-a)*k;board.y=b+(board.y-b)*k;board.z=z*k;changed()
+ board.x=a+(board.x-a)*k;board.y=b+(board.y-b)*k;board.z=z*k;changed(true)
 }
 $('in').onclick=()=>zoom(1.2);$('out').onclick=()=>zoom(1/1.2);$('zoom').onclick=()=>zoom(1/board.z);$('fit').onclick=fit
 $('grid').onclick=()=>{state.grid=!state.grid;changed()}
@@ -316,9 +352,12 @@ function answer(input,raw,animate=true){
  board.ss=keep;unlink(groups)
  let linked=input.map(({p,w,color,smooth})=>({p,w,color,smooth,group,raw,engine:3}))
  const heights=input.map(s=>box([s])).filter(v=>v.h>b.h*.25&&v.h>v.w*.42).sort((a,b)=>a.h-b.h)
- const digit=heights[Math.floor(heights.length*.62)]
+ // Prefer full-size digits on the baseline over the smaller exponent.
+ const baseline=heights.filter(v=>v.b>=b.b-b.h*.22)
+ const digits=baseline.length>=2?baseline:heights
+ const digit=digits[Math.floor(digits.length*.62)]
  const bars=input.map(s=>box([s])).filter(a=>a.h<a.w*.32).sort((a,b)=>b.x-a.x)
- let h=Math.max(10,Math.min(90,digit?.h||b.h)),x=b.r+h*.68,y=(bars.length>=2?(bars[0].y+bars[1].y)/2:b.y)-h*.5
+ let h=Math.max(10,digit?.h||b.h),x=b.r+h*.42,y=(bars.length>=2?(bars[0].y+bars[1].y)/2:b.y)-h*.5
  
  let display=answer
  if(!equation&&!raw.trim().endsWith('='))display='= '+answer
@@ -535,7 +574,7 @@ canvas.onpointermove=e=>{
    if(!drag.moved){snapshot();drag.moved=true}
    const [x,y]=point(e),{pic,start}=drag
    board.pictures=pictures().map(v=>v.id===pic.id?{...pic,p:pic.p.map(([a,b])=>[a+x-start[0],b+y-start[1]])}:v)
- }else if(drag.tool==='hand'){board.x=e.offsetX-drag.start[0];board.y=e.offsetY-drag.start[1]}
+ }else if(drag.tool==='hand'){board.x=e.offsetX-drag.start[0];board.y=e.offsetY-drag.start[1];return schedulePaint()}
  else if(drag.tool==='eraser')erase(point(e))
  else{
    let p=point(e),l=drag.s.p.at(-1)
@@ -843,7 +882,7 @@ $('help').onclick=()=>modal('Как пользоваться',
  el('p','','Обведите пример лассо или протяните рамку по диагонали. «По шагам» работает без ИИ. Для сложных задач нажмите «Разобрать с ИИ».'),
  el('p','','Ctrl+V или ⌘V вставляет картинку под штрихи. С Alt (⌥) перетащите её или нажмите правой кнопкой для удаления.'),
  el('p','','B — кисть, E — ластик, S — выделение, T — формула. Правая кнопка стирает штрих, пробел и перетаскивание двигают доску. Масштаб меняется колесом.'),
- el('p','','InkMath 0.5.1 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
+ el('p','','InkMath 0.5.2 · Локальное распознавание ink2latex R3, Kazi Abu Rousan. Данные MathWriting, Gervais и др., Google Research (2024). Веса CC BY-NC-SA 4.0, только для некоммерческого использования.'),btn('Понятно','check',()=>dlg.close(),'primary'))
 window.onkeydown=e=>{
  if(dlg.open||e.target.tagName==='INPUT')return
  if(e.target===$('autoSolve')&&(e.code==='Space'||e.code==='Enter'))return

@@ -5,12 +5,16 @@
   A desktop math board with offline handwriting recognition and step-by-step solutions.</p>
   <p><a href="README.md">Русский</a>　·　<a href="BUILD.md">Build</a>　·　<a href="https://github.com/T0st1k/InkMath/issues">Issues</a></p>
   <img src="docs/board.png" width="100%" alt="InkMath showing a logarithm, fractions and a quadratic equation with a worked solution">
-  <p><sub>Version 0.5.1　 /　Russian interface　 /　Noncommercial use</sub></p>
+  <p><sub>Version 0.5.2　 /　Russian interface　 /　Noncommercial use</sub></p>
 </div>
 
 ## Download
 
-[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/InkMath-0.5.1-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/InkMath-0.5.1-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.1/SHA256SUMS.txt)
+[Windows x64](https://github.com/T0st1k/InkMath/releases/download/v0.5.2/InkMath-0.5.2-Windows-x64.zip)　·　[macOS Apple Silicon](https://github.com/T0st1k/InkMath/releases/download/v0.5.2/InkMath-0.5.2-macOS-arm64.zip)　·　[SHA-256](https://github.com/T0st1k/InkMath/releases/download/v0.5.2/SHA256SUMS.txt)
+
+## New in 0.5.2
+
+Panning and zooming reuse stroke geometry. Answers scale with handwriting, and thin lines stay visible when zoomed out. Recognition now keeps long exponents together. Fraction grouping and logarithm bases were corrected.
 
 ## New in 0.5.1
 

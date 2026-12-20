@@ -58,7 +58,12 @@ const MathInk = (() => {
        const squared=trigName.test(a)&&t[i]==='^'&&t[i+1]==='2'
        if(squared)i+=2
        const priorSteps=steps.length
-       const x=val(expr(trigName.test(a)?5:4)),base=a==='ln'?Math.E:a==='log'?10:+a.slice(3)
+       let base=a==='ln'?Math.E:a==='log'?10:+a.slice(3)
+       if(a==='log'&&t[i]==='_'&&t[i+1]==='('){
+         i++
+         base=val(expr(5))
+       }
+       const x=val(expr(trigName.test(a)?5:4))
        if(a.startsWith('log')||a==='ln'){
          if(x<=0||base<=0||base===1)fail('Проверьте основание и аргумент логарифма')
          p=scalar(Math.log(x)/Math.log(base))

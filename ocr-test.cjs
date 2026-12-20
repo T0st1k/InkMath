@@ -37,7 +37,17 @@ async function check(){
  for(const raw of more)await checkInk(write(raw,0,20,45),solve(raw).answer)
  await checkInk([{p:[[0,43],[10,46],[19,70],[34,10],[163,10]]},...write('x+2',38,20,45),...write('=x',185,25,42)],'{2}')
  await checkInk([...write('4',0,40,44),...write('x',36,10,32),...write('-5*2',75,40,44),...write('x',237,10,32),...write('+4≤0',270,40,44)],'[0; 2]')
- console.log(21+fixtures.length+8+more.length+2,'synthetic OCR rows passed')
+ // The final digits can sit below the base, leaving the raised sum
+ // as the only connection between the two sides of the comparison.
+ for(const drop of [0,30]){
+   const line=[...write('0,4',0,100,60),...write('x²+2x+2',145,49,38),...write('≤16',370,100+drop,51)]
+   assert.deepEqual(row(line,line.at(-1)),line)
+   const {text,score}=await predict(prepare(line).paths)
+   assert.equal(normalize(text).replace(',', '.'),'0.4^(x^2+2x+2)≤16')
+   assert(score>=.61)
+   assert.equal(solve(normalize(text)).answer,'ℝ')
+ }
+ console.log(21+fixtures.length+8+more.length+4,'synthetic OCR rows passed')
 }
 check().catch(e=>{console.error(e.message);process.exitCode=1})
 

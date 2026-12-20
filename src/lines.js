@@ -48,11 +48,16 @@ const InkLines=(()=>{
    const mid=bar?bar.y:anchor.y
    const reach=bar?1.85*h:1.13*h
    const candidates=list.filter(a=>Math.abs(a.y-mid)<=1.18*h&&a.h<3*h)
+   // A relation can sit far to the right of a decimal base. Its raised
+   // exponent may be the only horizontal connection to the last digit.
+   const around=list.filter(a=>Math.abs(a.y-mid)<2.6*h&&Math.abs(a.x-b.x)<42*h)
+   if(!bar&&around.length<=320)candidates.push(...exponentClusters(around,{y:mid},h,true))
    let left=b.l,right=b.r,items=new Set([last])
    for(let j=0;j<80;j++){
      let n=items.size
      for(const a of candidates){
        if(a.r<left-reach||a.l>right+reach)continue
+       for(const part of a.parts||[])items.add(part.s)
        items.add(a.s);left=Math.min(left,a.l);right=Math.max(right,a.r)
      }
      if(n===items.size)break
@@ -64,17 +69,17 @@ const InkLines=(()=>{
  // A connected superscript can be wider than its base, and contain a
  // second level (e.g. the square in sin²x). Bridge the gap through the
  // high strokes only if the cluster is anchored to a digit on the line.
- function exponentClusters(list,eq,unit){
+ function exponentClusters(list,eq,unit,sloped=false){
    const links=[]
    const raised=list.filter(a=>a.y<eq.y-unit*.36&&a.y>eq.y-2.25*unit&&a.h<unit*1.14).sort((a,b)=>a.l-b.l)
    for(const base of list){
-     if(base.h<unit*.62||base.h>unit*1.65||Math.abs(base.y-eq.y)>unit*.47||base.w>unit*1.5)continue
+     if(base.h<unit*.62||base.h>unit*1.65||Math.abs(base.y-eq.y)>unit*(sloped?.76:.47)||base.w>unit*1.5)continue
      let right=base.r,parts=[]
      for(const a of raised){
        if(a.l>right+.63*unit)break
        if(a.r<=base.r||a.l<base.r-.34*unit||a.b>base.y+.12*unit||a.y<base.t-1.42*unit)continue
        if(!parts.length&&(a.t<base.t-1.22*unit||a.b<base.t-.52*unit))continue
-       if(a.r>base.r+4.4*unit)break
+       if(a.r>base.r+(sloped?7:4.4)*unit)break
        parts.push(a);right=Math.max(right,a.r)
      }
      if(parts.length>=2&&right-base.r>.8*unit)links.push({...base,r:right,parts})
@@ -120,14 +125,14 @@ const InkLines=(()=>{
     .replace(/\^\{2\}/g,'^2').replace(/log\^2_\{(\d+)\}/g,'log^2_$1')
     .replace(/\\equiv$/,'=').replace(/\s+/g,'').replace(/log_\{(\d+)\}/g,'log$1 ').replace(/log_(\d)(?![.,/])/g,'log$1 ')
     .replace(/log_\{\\(?:d?frac|tfrac)\{(\d+)\}\{(\d+)\}\}/g,'log_($1/$2)')
-    .replace(/log_\{(\d+[.,]\d+)\}/g,'log_$1')
+    .replace(/log_\{(\d+[.,]\d+)\}/g,'log_($1)')
     .replace(/log_\{?\(?(\d+)\/(\d+)\)?\}?/g,'log_($1/$2)')
     .replace(/log\^2_?(\d+)\s*(?:\(x\)|x)/g,'log$1(x)^2')
     .replace(/log(10|[2-9])(\d+) *(?==|$)/g,'log$1 $2').replace(/(\d)[xX](?=\d)/g,'$1*')
    for(let n=0;n<12;n++){
     let before=s
     s=s.replace(/(sin|cos|tan|tg)(\^2)?\\(?:d?frac|tfrac)\{([^{}]*)\}\{([^{}]*)\}/g,'$1$2(($3)/($4))')
-     .replace(/\\(?:d?frac|tfrac)\{([^{}]*)\}\{([^{}]*)\}/g,'($1)/($2)').replace(/sqrt\{([^{}]*)\}/g,'sqrt($1)').replace(/\^\{(\d+)\}/g,'^$1').replace(/\^\{([^{}]+)\}/g,'^($1)')
+     .replace(/\\(?:d?frac|tfrac)\{([^{}]*)\}\{([^{}]*)\}/g,'(($1)/($2))').replace(/sqrt\{([^{}]*)\}/g,'sqrt($1)').replace(/\^\{(\d+)\}/g,'^$1').replace(/\^\{([^{}]+)\}/g,'^($1)')
     if(before===s)break
    }
    // The model often labels a loop with a low tail as g. Only correct in

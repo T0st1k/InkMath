@@ -162,3 +162,12 @@ eq('0.4^(x²+2)>0.16','∅')
 eq('0.4^(-x²+2)≤0.16','{0}')
 eq('0.4^(-x²+2)≥0.16','ℝ')
 eq('0.4^(-x²+2)=0.16','{0}')
+
+// A recognized fraction is a single operand, including after division.
+for(const [raw,expected] of [
+ [String.raw`\frac{1}{2}\div\frac{3}{4}=`,'2/3'],
+ [String.raw`\frac{2}{3}^{2}=`,'4/9'],
+ [String.raw`\frac{x+1}{x-1}>0`,'(-∞; -1) ∪ (1; +∞)'],
+ [String.raw`\log_{0,5}8=`,'-3'],
+ [String.raw`\log_{\frac{1}{2}}8=`,'-3']
+])eq(normalize(raw),expected)
